@@ -1,0 +1,15 @@
+.venv/
+__pycache__/
+*.pyc
+.env
+audit.jsonl
+policy_decisions.jsonl
+nohup.out
+models/
+versions.local.json
+# копия последнего прогона: её перезаписывает каждый make eval, история лежит в runs/<дата_метка>/
+runs/last/
+data/finetune/capture/
+data/finetune/_collected.jsonl
+data/finetune/_generated.jsonl
+data/finetune/sharegpt.json
