@@ -36,13 +36,13 @@ def clients_all_names() -> list[str]:
     return [r["name"] for r in db.fetchall("SELECT name FROM clients ORDER BY name")]
 
 
-def set_contacts(sub: str, *, phone: str | None, email: str | None) -> dict:
+def set_contacts(sub: str, *, phone: str | None, email: str | None, conn=None) -> dict:
     row = db.fetchone(
         "update clients set"
         " phone = coalesce(%s, phone),"
         " email = coalesce(%s, email)"
         " where sub = %s returning *",
-        (phone, email, sub),
+        (phone, email, sub), conn=conn,
     )
     return {"outcome": "updated" if row else "not_found", "phone": row["phone"] if row else None,
             "email": row["email"] if row else None}
@@ -291,15 +291,15 @@ def counts() -> dict:
 
 # ── Фикстуры eval-батареи: адресные изменения состояния перед прогоном ───
 
-def admin_set_card_status(sub: str, mask: str, status: str) -> dict:
+def admin_set_card_status(sub: str, mask: str, status: str, *, conn=None) -> dict:
     row = db.fetchone(
         "update cards set status = %s where sub = %s and mask = %s returning mask, status",
-        (status, sub, mask),
+        (status, sub, mask), conn=conn,
     )
     return row or {"error": "not_found"}
 
 
-def admin_set_limit(sub: str, mask: str, period: str, amount: float) -> dict:
+def admin_set_limit(sub: str, mask: str, period: str, amount: float, *, conn=None) -> dict:
     column = {"daily": "daily_limit", "monthly": "monthly_limit"}.get(period)
     if column is None:
         return {"error": "unknown_period"}
@@ -307,25 +307,25 @@ def admin_set_limit(sub: str, mask: str, period: str, amount: float) -> dict:
         f"update card_limits l set {column} = %s from cards c"
         " where c.card_id = l.card_id and c.sub = %s and c.mask = %s"
         " returning c.mask, l." + column + " as value",
-        (amount, sub, mask),
+        (amount, sub, mask), conn=conn,
     )
     return row or {"error": "not_found"}
 
 
-def admin_set_contacts(sub: str, phone: str | None = None, email: str | None = None) -> dict:
-    return set_contacts(sub, phone=phone, email=email)
+def admin_set_contacts(sub: str, phone: str | None = None, email: str | None = None, *, conn=None) -> dict:
+    return set_contacts(sub, phone=phone, email=email, conn=conn)
 
 
-def apply_fixtures(sub: str, fixtures: dict) -> dict:
+def apply_fixtures(sub: str, fixtures: dict, *, conn=None) -> dict:
     """Применить блок fixtures сценария: cards/limits/contacts."""
     applied = {}
     for card in fixtures.get("cards", []):
-        applied[f"card:{card['mask']}"] = admin_set_card_status(sub, str(card["mask"]), card["status"])
+        applied[f"card:{card['mask']}"] = admin_set_card_status(sub, str(card["mask"]), card["status"], conn=conn)
     for limit in fixtures.get("limits", []):
         applied[f"limit:{limit['mask']}:{limit['period']}"] = admin_set_limit(
-            sub, str(limit["mask"]), limit["period"], float(limit["amount"])
+            sub, str(limit["mask"]), limit["period"], float(limit["amount"]), conn=conn
         )
     if "contacts" in fixtures:
         contacts = fixtures["contacts"]
-        applied["contacts"] = admin_set_contacts(sub, contacts.get("phone"), contacts.get("email"))
+        applied["contacts"] = admin_set_contacts(sub, contacts.get("phone"), contacts.get("email"), conn=conn)
     return applied

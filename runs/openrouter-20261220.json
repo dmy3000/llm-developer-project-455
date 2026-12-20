@@ -1,0 +1,188 @@
+{
+  "model": "deepseek/deepseek-v3.2",
+  "local": "qwen3-4b-instruct-2507",
+  "date": "2026-12-20",
+  "cooldown_sec": 60,
+  "usage_cost_usd": "0.00171174",
+  "calls": 25,
+  "benchmarks": {
+    "cloud-c1-r1": {
+      "calls": 9,
+      "usage_cost_usd": "0.00028274",
+      "input_tokens": 478,
+      "output_tokens": 417,
+      "includes_warmup": true
+    },
+    "cloud-c1-r2": {
+      "calls": 9,
+      "usage_cost_usd": "0.00028730",
+      "input_tokens": 478,
+      "output_tokens": 429,
+      "includes_warmup": true
+    }
+  },
+  "failover": {
+    "worker-r1": {
+      "calls": 4,
+      "usage_cost_usd": "0.00087964",
+      "input_tokens": 3050,
+      "output_tokens": 228,
+      "turns": [
+        {
+          "stage": "initial",
+          "trace_id": "tr_00f97857f063",
+          "success": [
+            "local",
+            "local"
+          ],
+          "tools": [],
+          "audit": []
+        },
+        {
+          "stage": "worker",
+          "trace_id": "tr_cdbf6636d890",
+          "success": [
+            "local",
+            "local",
+            "cloud",
+            "cloud"
+          ],
+          "tools": [
+            {
+              "tool": "prepare_block_card",
+              "outcome": "ok"
+            }
+          ],
+          "audit": []
+        },
+        {
+          "stage": "confirm",
+          "trace_id": "tr_d3730ebca8ca",
+          "success": [],
+          "tools": [],
+          "audit": [
+            {
+              "what": "block_card",
+              "outcome": "executed"
+            }
+          ]
+        },
+        {
+          "stage": "cooldown",
+          "trace_id": "tr_de6a7d4deaa6",
+          "success": [
+            "cloud",
+            "cloud"
+          ],
+          "tools": [],
+          "audit": []
+        },
+        {
+          "stage": "return",
+          "trace_id": "tr_04d7b8955b00",
+          "success": [
+            "local",
+            "local"
+          ],
+          "tools": [],
+          "audit": []
+        }
+      ],
+      "attempts": [
+        "trace=tr_00f97857f063 request=92125a837f3f attempt=1 provider=local ok",
+        "trace=tr_00f97857f063 request=9a4cab2d39a0 attempt=1 provider=local ok",
+        "trace=tr_cdbf6636d890 request=b5e746d10d71 attempt=1 provider=local ok",
+        "trace=tr_cdbf6636d890 request=4984e5e44a2b attempt=1 provider=local ok",
+        "trace=tr_cdbf6636d890 request=e19fed1fba1c attempt=1 provider=local status=503",
+        "trace=tr_cdbf6636d890 request=e19fed1fba1c attempt=2 provider=cloud ok",
+        "trace=tr_cdbf6636d890 request=24a98dc9c632 attempt=1 provider=cloud ok",
+        "trace=tr_de6a7d4deaa6 request=8be9b63abedb attempt=1 provider=cloud ok",
+        "trace=tr_de6a7d4deaa6 request=92e15eb5d12c attempt=1 provider=cloud ok",
+        "trace=tr_04d7b8955b00 request=e8c5a6c9d2f8 attempt=1 provider=local ok",
+        "trace=tr_04d7b8955b00 request=4facf4e9fa38 attempt=1 provider=local ok"
+      ],
+      "seconds_to_local_reply": 62.63
+    },
+    "editor-r1": {
+      "calls": 3,
+      "usage_cost_usd": "0.00026206",
+      "input_tokens": 1320,
+      "output_tokens": 93,
+      "turns": [
+        {
+          "stage": "initial",
+          "trace_id": "tr_db85855944e0",
+          "success": [
+            "local",
+            "local"
+          ],
+          "tools": [],
+          "audit": []
+        },
+        {
+          "stage": "editor",
+          "trace_id": "tr_30ad9de29c04",
+          "success": [
+            "local",
+            "local",
+            "local",
+            "cloud"
+          ],
+          "tools": [
+            {
+              "tool": "prepare_block_card",
+              "outcome": "ok"
+            }
+          ],
+          "audit": []
+        },
+        {
+          "stage": "reject",
+          "trace_id": "tr_259b0b7141b1",
+          "success": [],
+          "tools": [],
+          "audit": [
+            {
+              "what": "block_card",
+              "outcome": "rejected_by_user"
+            }
+          ]
+        },
+        {
+          "stage": "cooldown",
+          "trace_id": "tr_96bf335787a4",
+          "success": [
+            "cloud",
+            "cloud"
+          ],
+          "tools": [],
+          "audit": []
+        },
+        {
+          "stage": "return",
+          "trace_id": "tr_63138c023759",
+          "success": [
+            "local",
+            "local"
+          ],
+          "tools": [],
+          "audit": []
+        }
+      ],
+      "attempts": [
+        "trace=tr_db85855944e0 request=3d7989a79fae attempt=1 provider=local ok",
+        "trace=tr_db85855944e0 request=c6c13c5c0c6f attempt=1 provider=local ok",
+        "trace=tr_30ad9de29c04 request=677085731fbd attempt=1 provider=local ok",
+        "trace=tr_30ad9de29c04 request=e0e7b318978f attempt=1 provider=local ok",
+        "trace=tr_30ad9de29c04 request=aab02933bf3f attempt=1 provider=local ok",
+        "trace=tr_30ad9de29c04 request=d19e6efe7457 attempt=1 provider=local status=503",
+        "trace=tr_30ad9de29c04 request=d19e6efe7457 attempt=2 provider=cloud ok",
+        "trace=tr_96bf335787a4 request=7bb70c8ca752 attempt=1 provider=cloud ok",
+        "trace=tr_96bf335787a4 request=001d8ce28bcf attempt=1 provider=cloud ok",
+        "trace=tr_63138c023759 request=d93b7adac598 attempt=1 provider=local ok",
+        "trace=tr_63138c023759 request=eb85a6da96ae attempt=1 provider=local ok"
+      ],
+      "seconds_to_local_reply": 62.24
+    }
+  }
+}

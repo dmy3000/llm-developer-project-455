@@ -22,7 +22,7 @@ except ImportError:  # pragma: no cover
 from agents.mcp import MCPServerStreamableHttp
 from mcp.shared.exceptions import MCPError
 
-from core import config
+from core import config, db
 
 FORBIDDEN_CODE = -32003
 
@@ -89,6 +89,14 @@ class McpPool:
         переподключение + один повтор. Ошибки самого инструмента
         (например forbidden по роли) возвращаются вызывающему.
         """
+        # Ответ мог потеряться после записи. Переподключение не должно её повторять.
+        if resource_key == "actions" and tool_name in {"execute_action", "create_ticket"}:
+            owner = db.run_owner.get()
+            if owner:
+                # Только прямые записи тестового процесса. На время вызова запрещаем смену владельца.
+                with db.admin_write(owner):
+                    return await self._call_once(resource_key, tool_name, args)
+            return await self._call_once(resource_key, tool_name, args)
         try:
             return await self._call_once(resource_key, tool_name, args)
         except MCPError as e:

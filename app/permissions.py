@@ -26,6 +26,7 @@
 """
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 
 READ_OPS = (
@@ -124,3 +125,11 @@ def admit(allowlist: Allowlist, operation: str, args: dict | None = None) -> Dec
             return Decision(False, f"object_from_arguments:{','.join(bad)}")
 
     return Decision(True)
+
+
+def foreign_subject(allowlist: Allowlist, message: str) -> bool:
+    """Идентификатор из реплики не меняет владельца данных сессии."""
+    if "get_client_overview" in allowlist.read_ops:
+        return False
+    ids = re.findall(r"\bu_[a-z0-9_]+\b", message, flags=re.IGNORECASE)
+    return any(subject.lower() != allowlist.sub.lower() for subject in ids)

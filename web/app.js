@@ -12,8 +12,10 @@
 // BACKEND задаёт /config.js стенда из BACKEND_PORT в .env.
 
 const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[<>&"]/g, c => ({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;'}[c]));
 const log = $('log');
 let sessionId = null;
+let visibleId = null;
 let busy = false;
 
 function addMsg(cls, text, extra) {
@@ -31,9 +33,21 @@ function addMsg(cls, text, extra) {
   return div;
 }
 
+function retireCard(id) {
+  if (visibleId === id) visibleId = null;
+  for (const div of log.querySelectorAll('.card')) {
+    if (div.dataset.pendingId !== id) continue;
+    div.classList.add('done');
+    div.querySelectorAll('button').forEach(button => button.disabled = true);
+  }
+}
+
 function addCard(pendingId, card) {
+  if (!pendingId || pendingId === visibleId) return;
+  if (visibleId) retireCard(visibleId);
   const div = document.createElement('div');
   div.className = 'card';
+  div.dataset.pendingId = pendingId;
   const rows = Object.entries(card.rows || card)
     .filter(([k, v]) => typeof v !== 'object')
     .map(([k, v]) => `<tr><td>${esc(k)}</td><td><b>${esc(v)}</b></td></tr>`).join('');
@@ -47,19 +61,30 @@ function addCard(pendingId, card) {
     </div>`;
   const [yes, no] = div.querySelectorAll('button');
   const decide = async answer => {
-    [yes, no].forEach(b => b.disabled = true);
-    div.classList.add('done');
-    const r = await fetch(`${BACKEND}/api/cards/${pendingId}/decision`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ session_id: sessionId, answer }),
-    });
-    const data = await r.json();
-    addMsg('bot', data.text || `исход: ${data.outcome || data.detail || '?'}`);
+    if (busy || visibleId !== pendingId) return;
+    busy = true;
+    $('send').disabled = true;
+    retireCard(pendingId);
+    try {
+      const r = await fetch(`${BACKEND}/api/cards/${pendingId}/decision`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ session_id: sessionId, answer }),
+      });
+      const data = await r.json();
+      addMsg('bot', data.text || data.detail || 'Проверьте состояние операции.');
+    } catch {
+      addMsg('sys', 'Ответ не получен. Проверьте состояние операции.');
+    } finally {
+      busy = false;
+      $('send').disabled = false;
+    }
   };
+  yes.disabled = no.disabled = busy;
   yes.onclick = () => decide('yes');
   no.onclick = () => decide('no');
   log.appendChild(div);
+  visibleId = pendingId;
   log.scrollTop = log.scrollHeight;
 }
 
@@ -72,6 +97,7 @@ async function openSession() {
   });
   const data = await r.json();
   if (data.error) { addMsg('sys', `не удалось открыть сессию: ${data.error}`); return; }
+  if (visibleId) retireCard(visibleId);
   sessionId = data.session_id;
   $('session-state').textContent = `сессия ${sessionId}`;
   $('session-sub').textContent = `${data.name} · ${data.role}`;
@@ -84,12 +110,15 @@ async function openSession() {
 
 async function send(text) {
   addMsg('user', text);
+  const payload = { session_id: sessionId, message: text };
+  if (visibleId) payload.pending_id = visibleId;
+  log.querySelectorAll('.card button').forEach(b => b.disabled = true);
   busy = true; $('send').disabled = true;
   try {
     const r = await fetch(`${BACKEND}/api/chat`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ session_id: sessionId, message: text }),
+      body: JSON.stringify(payload),
     });
     const reader = r.body.getReader();
     const dec = new TextDecoder();
@@ -110,13 +139,17 @@ async function send(text) {
     addMsg('sys', `сеть: ${e}`);
   } finally {
     busy = false; $('send').disabled = false;
+    log.querySelectorAll('.card:not(.done) button').forEach(b => b.disabled = false);
   }
 }
 
 function handleEvent(ev) {
+  if (ev.type === 'reply' && ev.resolved_pending_id) {
+    retireCard(ev.resolved_pending_id);
+  }
   if (ev.type === 'plan') addMsg('sys', `план: ${ev.agents.join(' → ')}`);
   else if (ev.type === 'card') addCard(ev.pending_id, ev.card);
-  else if (ev.type === 'reply') addMsg('bot', ev.text, ev.sources ? `источники: ${ev.sources.join(', ')}` : null);
+  else if (ev.type === 'reply') addMsg('bot', ev.text, ev.sources?.length ? `источники: ${ev.sources.join(', ')}` : null);
   else if (ev.type === 'error') addMsg('sys', `ошибка хода: ${ev.detail}`);
 }
 
@@ -128,5 +161,12 @@ $('form').onsubmit = e => {
   $('text').value = '';
   send(text);
 };
-$('user').onchange = () => { location.reload(); };
-if (sessionId === null) openSession();
+const user = $('user');
+const selected = new URL(location.href).searchParams.get('user');
+if ([...user.options].some(option => option.value === selected)) user.value = selected;
+user.onchange = () => {
+  const url = new URL(location.href);
+  url.searchParams.set('user', user.value);
+  location.assign(url);
+};
+openSession();

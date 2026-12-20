@@ -1,79 +1,57 @@
-"""Снапшот векторов базы знаний: считается заранее, студенту не нужен.
-
-    python -m kb.build_snapshot     # data/kb/*.md + сервер эмбеддингов → kb/vectors.json
-
-Эмбеддинги считаются один раз при сборке эталона и складываются в
-kb/vectors.json. `make seed` грузит статьи вместе с векторами в
-kb_chunks — сервер эмбеддингов студенту не требуется. Пересчёт нужен,
-только если вы меняете статьи базы знаний: поднимите любой
-OpenAI-совместимый сервер эмбеддингов и задайте EMBED_* в .env
-(см. .env.example).
-
-Размерность векторов зашита в схеме БД — vector(768): модель с другой
-размерностью потребует правки схемы и пересборки базы, в рамках проекта
-этого делать не нужно.
-"""
+"""Сборка локального снимка из data/kb. Эталон стартера остаётся неизменным."""
 from __future__ import annotations
 
-import json
 import os
-from pathlib import Path
 
 try:
     import httpx2 as httpx
-except ImportError:  # pragma: no cover
+except ImportError:
     import httpx
-from dotenv import load_dotenv
 
-ROOT = Path(__file__).resolve().parent.parent
-load_dotenv(ROOT / ".env")
+from kb import snapshot
+from kb.snapshot import read_articles
 
-KB_DIR = ROOT / "data" / "kb"
-OUT_FILE = Path(__file__).resolve().parent / "vectors.json"
-
-# Сервер эмбеддингов из .env; значения по умолчанию — конфигурация,
-# которой собран приложенный kb/vectors.json.
-EMBED_MODEL = os.environ.get("EMBED_MODEL", "text-embedding-embeddinggemma-300m-qat")
+EMBED_MODEL = os.environ.get("EMBED_MODEL", snapshot.GEMMA)
 EMBED_URL = os.environ.get("EMBED_URL", "http://127.0.0.1:1234/v1/embeddings")
-
-# Префиксы — контракт модели эмбеддингов: разные для запроса и документа.
-QUERY_PREFIX = os.environ.get("EMBED_QUERY_PREFIX", "task: search result | query: ")
-DOC_PREFIX = os.environ.get("EMBED_DOC_PREFIX", "title: none | text: ")
-
-
-def read_articles() -> list[dict]:
-    articles = []
-    for md in sorted(KB_DIR.glob("*.md")):
-        lines = md.read_text(encoding="utf-8").splitlines()
-        title = lines[0].lstrip("# ").strip() if lines else md.stem
-        body = "\n".join(lines[1:]).strip()
-        articles.append({"source": md.stem, "title": title, "body": body})
-    return articles
+_defaults = snapshot.PREFIXES.get(EMBED_MODEL, ("", ""))
+DOC_PREFIX = os.getenv("EMBED_DOC_PREFIX", _defaults[0])
+QUERY_PREFIX = os.getenv("EMBED_QUERY_PREFIX", _defaults[1])
 
 
-def embed(texts: list[str]) -> list[list[float]]:
-    with httpx.Client(trust_env=False, timeout=120) as client:
-        r = client.post(
-            EMBED_URL,
-            json={"model": EMBED_MODEL, "input": texts},
-        )
-        r.raise_for_status()
-        items = sorted(r.json()["data"], key=lambda d: d["index"])
-        return [item["embedding"] for item in items]
+def settings() -> dict:
+    return snapshot.profile(EMBED_MODEL, DOC_PREFIX, QUERY_PREFIX, os.getenv("EMBED_REVISION", ""))
+
+
+def decode(payload: dict, count: int) -> list[list[float]]:
+    if not isinstance(payload, dict) or payload.get("model") != EMBED_MODEL:
+        raise ValueError("Сервер вернул другую модель эмбеддингов")
+    items = payload.get("data")
+    if not isinstance(items, list) or not count or len(items) != count:
+        raise ValueError("Неполный ответ эмбеддингов")
+    if any(not isinstance(item, dict) or type(item.get("index")) is not int for item in items):
+        raise ValueError("Нет индекса вектора")
+    vectors = []
+    for i, item in enumerate(sorted(items, key=lambda x: x["index"])):
+        if item["index"] != i:
+            raise ValueError("Повтор или пропуск индекса")
+        snapshot.validate_vector(item.get("embedding"))
+        vectors.append(item["embedding"])
+    return vectors
+
+
+def embed(texts: list[str], *, timeout: float = 120) -> list[list[float]]:
+    with httpx.Client(trust_env=False, timeout=timeout) as client:
+        response = client.post(EMBED_URL, json={"model": EMBED_MODEL, "input": texts})
+        response.raise_for_status()
+        return decode(response.json(), len(texts))
 
 
 def main() -> None:
+    config = settings()
     articles = read_articles()
     vectors = embed([DOC_PREFIX + a["title"] + "\n" + a["body"] for a in articles])
-    dim = len(vectors[0])
-    OUT_FILE.write_text(
-        json.dumps(
-            [{**a, "vector": v} for a, v in zip(articles, vectors)],
-            ensure_ascii=False,
-        ),
-        encoding="utf-8",
-    )
-    print(f"ok: {len(articles)} статей, dim={dim} → {OUT_FILE.name}")
+    snapshot.publish([{**a, "vector": v} for a, v in zip(articles, vectors, strict=True)], config)
+    print(f"ok: {len(articles)} статей, {EMBED_MODEL}, dim={snapshot.DIM} → {snapshot.path().name}")
 
 
 if __name__ == "__main__":

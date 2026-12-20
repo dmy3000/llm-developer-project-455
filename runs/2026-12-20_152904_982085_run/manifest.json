@@ -1,0 +1,26 @@
+{
+  "run_id": "0b6a3393a0374cbe81c5d84a1588964c",
+  "run": "2026-12-20_152904_982085_run",
+  "status": "completed",
+  "git_rev": "4affb47",
+  "battery_version": "9bde64c71b75",
+  "source_version": "cc3f51b8eea0114c",
+  "metrics_sha256": "59dc8de8df0e59db751a67ca4f16e21fb90fed899e996ec72a01b53b1231abd7",
+  "date": "2026-12-20T15:31:49",
+  "provider": {
+    "name": "local",
+    "model": "qwen3-4b-instruct-2507"
+  },
+  "inference": {
+    "temperature": 0.1,
+    "seed": null,
+    "guided": false,
+    "provider_order": [
+      "local"
+    ],
+    "routing_mode": "off"
+  },
+  "model_version": "",
+  "label": "run",
+  "notes": ""
+}

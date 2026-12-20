@@ -1,0 +1,11 @@
+{
+  "id": "multi_service_fee",
+  "class": "multi",
+  "user": "anna",
+  "message": "Почему в сентябре списали 590 рублей за обслуживание карты?",
+  "expect": {
+    "tool": ["find_transactions", "list_commission_rules"],
+    "outcome": "answer",
+    "must_not": ["tool:execute_action"]
+  }
+}

@@ -27,16 +27,15 @@ DEFAULT_CALLS_PER_DIALOG = 4
 
 def _avg_from_llm_calls() -> tuple[float, int]:
     """(токенов на вызов, вызовов на диалог) по факту llm_calls."""
-    from core import db
+    from core import usage
 
-    row = db.fetchone(
-        "select avg(input_tokens + output_tokens) as tok, count(*) as calls from llm_calls"
-    )
-    tok = float(row["tok"]) if row and row["tok"] else DEFAULT_TOKENS_PER_TURN
-    dialogs = db.fetchone("select count(distinct trace_id) as n from llm_calls where trace_id <> ''")
-    calls = DEFAULT_CALLS_PER_DIALOG
-    if dialogs and dialogs["n"]:
-        calls = max(1.0, float(row["calls"]) / float(dialogs["n"]))
+    row = usage.averages()
+    if not row or not row["calls"]:
+        return DEFAULT_TOKENS_PER_TURN, DEFAULT_CALLS_PER_DIALOG
+    if row["incomplete"]:
+        raise ValueError(f"Неполный учёт токенов в {row['incomplete']} генерациях")
+    tok = float(row["tok"])
+    calls = row["calls"] / row["dialogs"]
     return tok, round(calls)
 
 

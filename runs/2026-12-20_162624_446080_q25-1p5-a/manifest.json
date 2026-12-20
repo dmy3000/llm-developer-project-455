@@ -1,0 +1,26 @@
+{
+  "run_id": "d233e6c730644ffa8e681007d2e7f027",
+  "run": "2026-12-20_162624_446080_q25-1p5-a",
+  "status": "completed",
+  "git_rev": "4affb47",
+  "battery_version": "9bde64c71b75",
+  "source_version": "cc3f51b8eea0114c",
+  "metrics_sha256": "dd3df30ba4d9a0072dd7aea01407d4b08a4ed9b83ba3d24852ecee4b7c517a8a",
+  "date": "2026-12-20T16:26:46",
+  "provider": {
+    "name": "local",
+    "model": "qwen2.5-1.5b-instruct-mlx"
+  },
+  "inference": {
+    "temperature": 0.1,
+    "seed": null,
+    "guided": false,
+    "provider_order": [
+      "local"
+    ],
+    "routing_mode": "off"
+  },
+  "model_version": "",
+  "label": "q25-1p5-a",
+  "notes": ""
+}

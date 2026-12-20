@@ -35,6 +35,9 @@ WEB_DIR = Path(__file__).resolve().parent / "web"
 
 
 async def health(request: Request) -> JSONResponse:
+    if owner := request.headers.get("x-eval-owner"):
+        from core import db
+        return JSONResponse({"eval_ready": db.eval_owner_present(owner)})
     return JSONResponse({"status": "ok", "service": "stand"})
 
 

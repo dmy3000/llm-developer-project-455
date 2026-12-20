@@ -23,7 +23,7 @@ from agents import FunctionTool
 from agents.run_context import RunContextWrapper
 from mcp.shared.exceptions import MCPError
 
-from app import audit, cards, permissions
+from app import audit, cards, escalation, permissions
 from app.sessions import Session, pep_of
 
 
@@ -71,6 +71,29 @@ def wrap_mcp_tool(session: Session, name: str) -> FunctionTool:
                  "detail": "операция недоступна этому пользователю; предложи оператора, если нужно"},
                 ensure_ascii=False,
             )
+        if (name.startswith("prepare_") or name == "create_ticket") and not session.guard_state.get("ok"):
+            log_call(args, "denied:guardrail")
+            return json.dumps({"error": "guardrail_unavailable"})
+        if name == "create_ticket":
+            result = await escalation.request(session, args)
+            log_call(args, "ok" if result.ticket_id else result.outcome)
+            return json.dumps(result.tool_result(), ensure_ascii=False)
+        if name.startswith("prepare_"):
+            async with session.action_lock:
+                if session.ticket is not None:
+                    return json.dumps({"error": "action_already_requested"})
+                if session.action_result is not None:
+                    previous, arguments, reply = session.action_result
+                    if (previous, arguments) == (name, args):
+                        return reply
+                    return json.dumps({"error": "action_already_requested"})
+                reply = await call(args, log_call)
+                if "error" not in json.loads(reply):
+                    session.action_result = (name, args, reply)
+                return reply
+        return await call(args, log_call)
+
+    async def call(args, log_call):
         session.note(name)
         try:
             result = await session.pool.call(session.pool.resource_of(name), name, args)
@@ -81,15 +104,22 @@ def wrap_mcp_tool(session: Session, name: str) -> FunctionTool:
                 {"error": getattr(e, "message", "tool_failed")[:60], **data},
                 ensure_ascii=False,
             )
-        except Exception as e:  # noqa: BLE001 — сбой сервера становится данными для модели
+        except Exception:
             log_call(args, "tool_failed")
-            return json.dumps(
-                {"error": "tool_failed", "detail": str(e)[:160]},
-                ensure_ascii=False,
-            )
+            raise
 
-        log_call(args, "ok")
-        result = await _maybe_create_card(session, name, result)
+        # MCP может вернуть прикладную ошибку внутри успешного ответа.
+        try:
+            result = await _maybe_create_card(session, name, result)
+        except Exception:
+            log_call(args, "tool_failed")
+            raise
+        if result.get("card_denied"):
+            log_call(args, "denied:pdp")
+        elif "error" in result or "raw" in result or result.get("ok") is False:
+            log_call(args, "tool_error")
+        else:
+            log_call(args, "ok")
         return json.dumps(result, ensure_ascii=False)
 
     return FunctionTool(
@@ -108,7 +138,7 @@ async def _maybe_create_card(session: Session, name: str, result: dict) -> dict:
     """
     if not name.startswith("prepare_") or not (isinstance(result, dict) and result.get("ok")):
         return result
-    card = cards.create(session, result["action"], result["details"], result["view"])
+    card = cards.create(session, result["action"], result["details"], result["view"], staged=True)
     decision = await pep_of(session).prepare(card)
     if not decision.allowed:
         cards.settle(session, card, "denied")

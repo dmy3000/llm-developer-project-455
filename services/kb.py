@@ -8,11 +8,18 @@
 """
 from __future__ import annotations
 
+import logging
+
 from mcp.server.auth.middleware.auth_context import get_access_token
 
 from core import db
+from kb import build_snapshot, snapshot
+from kb.query import embed_query
+from kb.build_snapshot import httpx
 from core.config import RESOURCES
 from core.server_auth import make_mcp_server
+
+log = logging.getLogger(__name__)
 
 kb = make_mcp_server(
     "kb",
@@ -30,7 +37,7 @@ def _lexical_fallback(query: str) -> list[dict]:
         key=lambda r: sum(w in (r["title"] + " " + r["body"]).lower() for w in tokens),
         reverse=True,
     )
-    return scored[:3]
+    return scored
 
 
 @kb.tool()
@@ -43,27 +50,43 @@ def search_kb(query: str, limit: int = 2) -> dict:
     """
     _at = get_access_token()  # доступ только с валидным токеном
     limit = max(1, min(limit, 5))
-    qvec = _query_vector(query)
-    if qvec is None:
-        hits = _lexical_fallback(query)
-    else:
-        hits = db.fetchall(
-            "SELECT source, title, body FROM kb_chunks"
-            " ORDER BY embedding <=> %s::vector LIMIT %s",
-            (_vector_literal(qvec), limit),
-        )
+    hits = _search(query, limit)
     return {"results": [{"source": h["source"], "title": h["title"], "text": h["body"]} for h in hits]}
 
 
-def _query_vector(query: str) -> list[float] | None:
-    """Вектор запроса считается на лету; без доступной модели — None."""
+def _search(query: str, limit: int) -> list[dict]:
     try:
-        from kb.build_snapshot import DOC_PREFIX, embed
+        _, meta = snapshot.load()
+        if any(meta.get(k) != v for k, v in build_snapshot.settings().items()):
+            raise ValueError("Модель вопроса несовместима со снимком")
+        vector = embed_query(query)
+    except httpx.HTTPStatusError as exc:
+        reason = f"http_{exc.response.status_code}"
+    except httpx.HTTPError as exc:
+        reason = type(exc).__name__
+    except (ValueError, KeyError, TypeError, OSError, OverflowError) as exc:
+        reason = f"invalid_snapshot_or_embedding:{type(exc).__name__}"
+    else:
+        hits = _vector_search(vector, meta, limit)
+        if hits is not None:
+            log.info("kb_search mode=pgvector model=%s", meta["model"])
+            return hits
+        reason = "incompatible_database"
+    log.warning("kb_search mode=lexical reason=%s", reason)
+    return _lexical_fallback(query)[:limit]
 
-        return embed([DOC_PREFIX + query])[0]
-    except Exception:  # noqa: BLE001 — стенде без модели ищем лексически
-        return None
 
-
-def _vector_literal(v: list[float]) -> str:
-    return "[" + ",".join(f"{x:.6f}" for x in v) + "]"
+def _vector_search(vector: list[float], meta: dict, limit: int) -> list[dict] | None:
+    # Во время reset обе выборки должны видеть одну версию индекса.
+    with db.connect() as conn, conn.cursor() as cur:
+        cur.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
+        cur.execute("SELECT metadata FROM kb_snapshot WHERE singleton")
+        row = cur.fetchone()
+        if not row or row[0] != meta:
+            return None
+        cur.execute(
+            "SELECT source, title, body FROM kb_chunks "
+            "ORDER BY embedding <=> %s::vector, source LIMIT %s",
+            (str(vector), limit),
+        )
+        return [dict(source=src, title=title, body=body) for src, title, body in cur.fetchall()]

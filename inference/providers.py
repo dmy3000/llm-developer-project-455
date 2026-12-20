@@ -1,38 +1,35 @@
-"""Пул провайдеров модели: облако и локаль под одним контрактом.
-
-    # .env: порядок пула и параметры каждого провайдера
-    LLM_PROVIDER_ORDER=cloud,local
-    LLM_CLOUD_BASE_URL=...   LLM_CLOUD_MODEL=...   LLM_CLOUD_API_KEY=...
-    LLM_LOCAL_BASE_URL=...   LLM_LOCAL_MODEL=...   LLM_LOCAL_STACK=llama.cpp
-
-TODO(провайдеры): реализуйте по контракту, который ждёт контур
-(см. вызовы в app/llm.py, app/planner.py, app/main.py, tests/smoke.py):
-
-  Provider(name, model, client) — cooldown_until, live(), cool_down(),
-    describe() → {"name", "model"} для манифеста прогона батареи (evals/run_evals.py)
-    ретраим только 429 / 5xx / таймаут / сетевую ошибку; 400/401/403 —
-    ошибка вызова, провайдера не меняем; кулдаун LLM_FAILOVER_COOLDOWN_SEC.
-  setup_pool() → список Provider по LLM_PROVIDER_ORDER из .env;
-    провайдер без LLM_<ИМЯ>_* пропускается; пустой пул — SystemExit.
-  resolve(trace_id, agent_id) → Provider: sticky по trace_id — ход
-    живёт на одной модели; без решения — первый живой.
-  run(agent, run_input, *, trace_id, agent_id) → (результат Runner, Provider):
-    OpenAIChatCompletionsModel(model=…, openai_client=…) на копии агента
-    (dataclasses.replace), 429/5xx → следующий провайдер.
-  route_turn(trace_id, message) → track: классификатор трека (малые модели)
-    приклеивает ход к провайдеру; при ROUTING_MODE=off не решает.
-
-Подсказки: клиент — AsyncOpenAI(base_url, api_key,
-http_client=httpx.AsyncClient(trust_env=False, timeout=180)).
-"""
+"""Пул с привязкой провайдера к ходу и переключением внутри одного запроса."""
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
+import logging
+import os
+import time
+import uuid
+from dataclasses import dataclass, replace
+from contextvars import ContextVar
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlparse
+
+from agents import Model, OpenAIChatCompletionsModel, RunConfig, Runner
+from openai import APIConnectionError, APIStatusError, AsyncOpenAI
+
+try:
+    import httpx2 as httpx
+except ImportError:
+    import httpx
 
 ROOT = Path(__file__).resolve().parent.parent
+log = logging.getLogger(__name__)
+
+
+class PoolUnavailable(RuntimeError):
+    """Все разрешённые для этого запроса модели недоступны."""
+
+
+class InvalidModelResponse(ValueError):
+    """Успешный HTTP-статус с неверным телом или именем модели."""
 
 
 @dataclass
@@ -42,25 +39,142 @@ class Provider:
     client: Any
     cooldown_until: float = 0.0
 
+    def live(self) -> bool:
+        return time.monotonic() >= self.cooldown_until
+
+    def cool_down(self) -> None:
+        self.cooldown_until = time.monotonic() + float(os.getenv("LLM_FAILOVER_COOLDOWN_SEC", "60"))
+
+    def describe(self) -> dict:
+        return {"name": self.name, "model": self.model}
+
 
 PROVIDERS: list[Provider] = []
 TRACE_PROVIDERS: dict[str, str] = {}
 
 
+# Хук видит исходный JSON до того, как SDK заменит пропущенные счётчики нулями.
+_wire_usage = ContextVar("wire_usage", default=None)
+
+
+def _counts(usage):
+    def count(key):
+        value = usage.get(key) if isinstance(usage, dict) else None
+        return value if type(value) is int and 0 <= value <= 2147483647 else None
+    return count("prompt_tokens"), count("completion_tokens")
+
+
+def _sdk_usage(raw, counts):
+    """SDK требует целые счётчики. В учёте неизвестные значения остаются NULL."""
+    if not isinstance(raw, dict):
+        return None
+    prompt, completion = counts
+    usage = {"prompt_tokens": prompt or 0, "completion_tokens": completion or 0}
+    total = raw.get("total_tokens")
+    usage["total_tokens"] = total if type(total) is int and total >= 0 else sum(usage.values())
+    for key in ("prompt_tokens_details", "completion_tokens_details"):
+        details = raw.get(key)
+        if isinstance(details, dict):
+            usage[key] = {k: v for k, v in details.items() if type(v) is int and v >= 0}
+    return usage
+
+
+class _CompletionClient(httpx.AsyncClient):
+    """Проверяем ответ до разбора SDK, даже если провайдер испортил статистику."""
+
+    def __init__(self, model, **kwargs):
+        super().__init__(**kwargs)
+        self.expected_model = model
+
+    async def send(self, request, **kwargs):
+        response = await super().send(request, **kwargs)
+        if not response.is_success:
+            return response
+        await response.aread()
+        try:
+            payload = response.json()
+        except ValueError as exc:
+            raise InvalidModelResponse("Ответ модели не является JSON") from exc
+        if not isinstance(payload, dict) or payload.get("model") != self.expected_model:
+            raise InvalidModelResponse("Модель ответа отличается от настроенной")
+        choices = payload.get("choices")
+        if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
+            raise InvalidModelResponse("Нет ответа модели")
+        message = choices[0].get("message")
+        if not isinstance(message, dict) or not any(
+            message.get(k) for k in ("content", "tool_calls", "refusal", "function_call")
+        ):
+            raise InvalidModelResponse("Пустой ответ модели")
+
+        raw = payload.get("usage")
+        counts = _counts(raw)
+        target = _wire_usage.get()
+        if target is not None:
+            target.append(counts)
+        if raw is None:
+            return response
+        payload["usage"] = _sdk_usage(raw, counts)
+        # Тело уже распаковано. Длину и кодировку для нового JSON задаёт HTTP-клиент.
+        headers = {k: v for k, v in response.headers.items()
+                   if k not in ("content-length", "content-encoding", "transfer-encoding")}
+        return httpx.Response(response.status_code, json=payload, headers=headers,
+                              request=request, extensions=response.extensions)
+
+
+def _client(url: str, model: str, key: str, *, transport=None):
+    client = _CompletionClient(model, trust_env=False, timeout=180, transport=transport)
+    return AsyncOpenAI(base_url=url, api_key=key or "none", max_retries=0,
+                       timeout=180, http_client=client)
+
+
 def setup_pool() -> list[Provider]:
-    raise NotImplementedError("TODO(провайдеры)")
+    names = os.getenv("LLM_PROVIDER_ORDER", "cloud,local").split(",")
+    configs = {}
+    for name in dict.fromkeys(n.strip() for n in names if n.strip()):
+        prefix = f"LLM_{name.upper()}_"
+        url, model, key = (os.getenv(prefix + k, "").strip() for k in ("BASE_URL", "MODEL", "API_KEY"))
+        if not (url or model or key):
+            continue
+        endpoint = urlparse(url)
+        if (not model or endpoint.scheme not in ("http", "https") or not endpoint.hostname
+                or (name == "cloud" and not key)):
+            raise SystemExit(f"Проверьте конфигурацию {prefix}BASE_URL, MODEL и API_KEY")
+        configs[name] = (url, model, key)
+    if not configs:
+        raise SystemExit("Нет настроенных провайдеров LLM")
+    PROVIDERS[:] = [Provider(name, args[1], _client(*args)) for name, args in configs.items()]
+    TRACE_PROVIDERS.clear()
+    return PROVIDERS
 
 
 def enabled() -> bool:
-    raise NotImplementedError("TODO(провайдеры)")
+    return bool(PROVIDERS)
+
+
+def _select(trace_id: str, tried: set[str]) -> Provider:
+    sticky = TRACE_PROVIDERS.get(trace_id)
+    candidates = [p for p in PROVIDERS if p.name not in tried and p.live()]
+    if not candidates:
+        raise PoolUnavailable("Нет доступных провайдеров")
+    chosen = next((p for p in candidates if p.name == sticky), candidates[0])
+    if trace_id:
+        TRACE_PROVIDERS[trace_id] = chosen.name
+    return chosen
 
 
 def resolve(trace_id: str, agent_id: str = "") -> Provider:
-    raise NotImplementedError("TODO(провайдеры)")
+    return _select(trace_id, set())
+
+
+def finish_turn(trace_id: str) -> None:
+    TRACE_PROVIDERS.pop(trace_id, None)
 
 
 def route_turn(trace_id: str, message: str) -> str:
-    raise NotImplementedError("TODO(малые модели): подключается к inference.router")
+    if os.getenv("ROUTING_MODE", "off") == "off":
+        return ""
+    from inference.router import classify
+    return classify(message)
 
 
 def version_of(provider: Provider) -> str:
@@ -75,5 +189,54 @@ def version_of(provider: Provider) -> str:
     return ""
 
 
-async def run(agent, run_input, *, trace_id: str = "", agent_id: str = "") -> tuple[Any, Provider]:
-    raise NotImplementedError("TODO(провайдеры)")
+class TurnModel(Model):
+    """Runner сохраняет историю и результаты инструментов между запросами модели."""
+
+    def __init__(self, trace_id: str, on_generation=None):
+        self.on_generation = on_generation
+        self.trace_id = trace_id
+        self.provider = resolve(trace_id)
+
+    async def get_response(self, *args, **kwargs):
+        tried = set()
+        request_id = uuid.uuid4().hex[:12]
+        while True:
+            provider = _select(self.trace_id, tried)
+            tried.add(provider.name)
+            adapter = OpenAIChatCompletionsModel(model=provider.model, openai_client=provider.client)
+            info = (self.trace_id, request_id, len(tried), provider.name)
+            usage = []
+            token = _wire_usage.set(usage)
+            start = time.monotonic()
+            try:
+                result = await adapter.get_response(*args, **kwargs)
+            except APIStatusError as exc:
+                log.warning("trace=%s request=%s attempt=%s provider=%s status=%s", *info, exc.status_code)
+                if exc.status_code != 429 and not 500 <= exc.status_code < 600:
+                    raise
+            except APIConnectionError as exc:
+                # Клиент оборачивает и ошибки проверки ответа в APIConnectionError.
+                if exc.__cause__ and not isinstance(exc.__cause__, (httpx.TransportError, OSError)):
+                    raise exc.__cause__ from None
+                log.warning("trace=%s request=%s attempt=%s provider=%s failure=%s", *info, type(exc).__name__)
+            else:
+                log.info("trace=%s request=%s attempt=%s provider=%s ok", *info)
+                self.provider = provider
+                if self.on_generation:
+                    counts = usage[-1] if usage else (None, None)
+                    elapsed = int((time.monotonic() - start) * 1000)
+                    self.on_generation(provider, counts, elapsed)
+                return result
+            finally:
+                _wire_usage.reset(token)
+            provider.cool_down()
+
+    def stream_response(self, *args, **kwargs):
+        raise NotImplementedError("Банк использует обычную генерацию и SSE на уровне чата")
+
+
+async def run(agent, run_input, *, trace_id: str = "", agent_id: str = "", on_generation=None) -> tuple[Any, Provider]:
+    model = TurnModel(trace_id, on_generation)
+    result = await Runner.run(replace(agent, model=model), run_input,
+                              run_config=RunConfig(tracing_disabled=True))
+    return result, model.provider

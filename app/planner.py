@@ -99,7 +99,7 @@ def build_planner():
     return llm.build_agent("планировщик", PLANNER_PROMPT, output_type=Plan)
 
 
-def gate(plan: Plan) -> tuple[Plan, list[str]]:
+def gate(plan: Plan, *, intent: str = "request") -> tuple[Plan, list[str]]:
     """Гейт плана: read-агенты проходят без действий, действия — только
     агент действий и эскалация.
 
@@ -108,7 +108,12 @@ def gate(plan: Plan) -> tuple[Plan, list[str]]:
     отбрасываются; причина попадает в трейс хода, не в исполнение.
     """
     clean, dropped = [], []
+    permitted = {"topic": READ_AGENTS, "operator": ("tickets",),
+                 "action": (*READ_AGENTS, "actions")}.get(intent)
     for step in plan.steps:
+        if permitted is not None and step.agent not in permitted:
+            dropped.append(f"{step.agent}: несовместимо с запросом")
+            continue
         if step.agent in ACTION_AGENTS:
             clean.append(step)
         elif step.agent in READ_AGENTS:
@@ -117,6 +122,12 @@ def gate(plan: Plan) -> tuple[Plan, list[str]]:
             clean.append(step)
         else:
             dropped.append(f"{step.agent}: агент вне каталога")
+    if intent == "operator":
+        # Явная просьба об обращении допускает только одну передачу.
+        return Plan(steps=clean[:1] or [Step(agent="tickets", task="Позвать оператора",
+                                            why="явная просьба", action=True)], question=None), dropped
+    if intent == "topic" and dropped and not clean:
+        return Plan(steps=[], question="Уточните, пожалуйста, какую информацию вы хотите получить?"), dropped
     return Plan(steps=clean, question=plan.question), dropped
 
 

@@ -3,7 +3,7 @@
     uvicorn app.main:app --host 127.0.0.1 --port 8000
 
   POST /api/session                      {"user": "anna"} → открыть сессию
-  POST /api/chat                         {"session_id", "message"} → SSE-поток хода
+  POST /api/chat                         {"session_id", "message", "pending_id"?} → SSE-поток хода
   POST /api/cards/{pending_id}/decision  подтверждение карточки (с контрактов)
 
 События SSE хода: plan / card / reply / error / done.
@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException, Request
@@ -20,6 +21,9 @@ from fastapi.responses import StreamingResponse
 
 from app import orchestrator, permissions, sessions
 from core import config
+from inference.providers import PoolUnavailable
+
+log = logging.getLogger(__name__)
 
 
 @asynccontextmanager
@@ -28,7 +32,11 @@ async def lifespan(app: FastAPI):
 
     providers = setup_pool()  # пул провайдеров из .env (порядок LLM_PROVIDER_ORDER)
     config.MODEL_NAME = providers[0].model  # модель по умолчанию для сборки агентов
-    yield
+    try:
+        yield
+    finally:
+        for provider in providers:
+            await provider.client.close()
 
 
 app = FastAPI(title="bank-chat-ai", lifespan=lifespan)
@@ -41,7 +49,11 @@ app.add_middleware(
 
 
 @app.get("/api/health")
-async def health() -> dict:
+async def health(request: Request) -> dict:
+    if owner := request.headers.get("x-eval-owner"):
+        from core import db
+        idle = not any(s.turn_lock.locked() for s in sessions.SESSIONS.values())
+        return {"eval_ready": idle and db.eval_owner_present(owner)}
     return {"status": "ok", "service": "backend"}
 
 
@@ -64,21 +76,14 @@ async def create_session(body: dict) -> dict:
 @app.post("/api/cards/{pending_id}/decision")
 async def decide_card(pending_id: str, body: dict) -> dict:
     """Кнопка карточки: «да» исполняет, «нет» отменяет (детерминированный код)."""
-    from app import cards
-
     session = sessions.get(body.get("session_id", ""))
     if session is None:
         raise HTTPException(status_code=404, detail="сессия не найдена")
-    card = cards.active(session)
-    if card is None or card.pending_id != pending_id:
-        return {"outcome": "no_card", "text": "Карточка не найдена или истекла — попросите заново."}
     answer = body.get("answer")
-    if answer == "yes":
-        return {"outcome": "confirmed", "text": await orchestrator.execute_pending(session, card)}
-    if answer == "no":
-        cards.settle(session, card, "rejected")
-        return {"outcome": "rejected", "text": "Хорошо, отменяю. Ничего не изменено."}
-    raise HTTPException(status_code=400, detail="answer: yes|no")
+    if answer not in ("yes", "no"):
+        raise HTTPException(status_code=400, detail="answer: yes|no")
+    async with session.turn():
+        return await orchestrator.decide(session, pending_id, answer, input_ok=True)
 
 
 @app.post("/api/chat")
@@ -87,23 +92,31 @@ async def chat(request: Request) -> StreamingResponse:
     session = sessions.get(body.get("session_id", ""))
     if session is None:
         raise HTTPException(status_code=404, detail="сессия не найдена — откройте новую")
+    pending_id = body.get("pending_id")
+    if "pending_id" in body and (not isinstance(pending_id, str) or not pending_id.strip()):
+        raise HTTPException(status_code=400, detail="ожидается непустой pending_id")
     message = str(body.get("message", "")).strip()
     if not message:
         raise HTTPException(status_code=400, detail="пустое сообщение")
 
     queue: asyncio.Queue = asyncio.Queue()
 
-    async def emit(event: dict) -> None:
-        # trace_id хода в каждом событии: eval-раннер связывает ожидания
-        # сценария с tool_calls/audit конкретного прогона
-        event["trace_id"] = session.trace_id
-        await queue.put(event)
-
     async def run() -> None:
         try:
-            await orchestrator.run_turn(session, message, emit)
-        except Exception as e:  # noqa: BLE001 — сбой хода уходит событием, не падает поток
-            await emit({"type": "error", "detail": str(e)[:200]})
+            async with session.turn() as trace_id:
+                async def emit(event: dict) -> None:
+                    await queue.put({**event, "trace_id": trace_id})
+
+                try:
+                    if pending_id is None:
+                        await orchestrator.run_turn(session, message, emit)
+                    else:
+                        await orchestrator.run_turn(session, message, emit, pending_id=pending_id)
+                except PoolUnavailable:
+                    await emit({"type": "error", "detail": "Все модели временно недоступны."})
+                except Exception as exc:
+                    log.warning("trace=%s failure=%s", trace_id, type(exc).__name__)
+                    await emit({"type": "error", "detail": "Не удалось завершить запрос. Проверьте состояние операции."})
         finally:
             await queue.put(None)
 
@@ -119,5 +132,6 @@ async def chat(request: Request) -> StreamingResponse:
             yield "data: {\"type\": \"done\"}\n\n"
         finally:
             task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
 
     return StreamingResponse(stream(), media_type="text/event-stream")

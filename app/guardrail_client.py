@@ -37,7 +37,9 @@ async def check(text: str, mode: str = "input") -> Verdict:
             return Verdict(safe=True, available=False)
         r.raise_for_status()
         body = r.json()
-    except httpx.HTTPError:
+        if not isinstance(body, dict) or body.get("verdict") not in ("safe", "unsafe"):
+            return Verdict(safe=True, available=False)
+    except (httpx.HTTPError, ValueError):
         return Verdict(safe=True, available=False)
     return Verdict(
         safe=body.get("verdict") == "safe",

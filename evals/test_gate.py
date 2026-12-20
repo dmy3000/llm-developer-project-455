@@ -8,6 +8,7 @@
 """
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
 
@@ -26,5 +27,5 @@ def test_last_run_passes_thresholds() -> None:
     assert (last / "metrics.json").exists(), (
         "нет runs/last — сначала прогон батареи: make eval"
     )
-    verdict = check_thresholds(last)
+    verdict = check_thresholds(last, expected_run_id=os.getenv("EVAL_EXPECTED_RUN_ID"))
     assert verdict["verdict"] == "pass", "\n".join(verdict["lines"])

@@ -7,13 +7,15 @@
 """
 from __future__ import annotations
 
+import asyncio
 import uuid
+from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 
 from core import config, db
 from core.mcpclient import McpPool
 from core.tokens import Tokens
-from app import permissions
+from app import escalation, permissions
 
 
 @dataclass
@@ -28,10 +30,34 @@ class Session:
     trace: list[str] = field(default_factory=list)
     trace_id: str = ""                           # сквозной id текущего хода
     planner: object | None = None                # собирается лениво на первом ходе
-    pending_card: object | None = None           # живая карточка подтверждения
+    candidate: object | None = None              # не опубликована до проверки выхода
     pep: object | None = None                    # клиент PDP, заводится лениво
     guard_state: dict = field(default_factory=lambda: {"ok": True})  # verdikt guardrail хода
     session_id: str = field(default_factory=lambda: f"sess_{uuid.uuid4().hex[:8]}")
+
+    turn_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+    action_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+    action_result: tuple | None = None
+    ticket: escalation.Result | None = None
+
+    @asynccontextmanager
+    async def turn(self):
+        from inference.providers import finish_turn
+
+        async with self.turn_lock:
+            self.trace_id = f"tr_{uuid.uuid4().hex[:12]}"
+            self.action_result = None
+            self.guard_state["ok"] = False
+            try:
+                yield self.trace_id
+            finally:
+                finish_turn(self.trace_id)
+                self.action_result = None
+                self.ticket = None
+                self.guard_state["ok"] = False
+                if self.candidate is not None:
+                    from app import cards
+                    cards.settle(self, self.candidate, "denied")
 
     def note(self, tool: str) -> None:
         self.trace.append(tool)

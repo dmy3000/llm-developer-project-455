@@ -30,6 +30,13 @@ from actions.contracts import (
 TIMEOUT = 10
 
 
+async def stand_ready(owner: str) -> bool:
+    # Проверяем именно тот REST-стенд, куда этот процесс отправляет команды.
+    async with httpx.AsyncClient(trust_env=False, timeout=TIMEOUT) as client:
+        r = await client.get(f"{config.STAND_URL}/health", headers={"x-eval-owner": owner})
+        return r.status_code == 200 and r.json().get("eval_ready") is True
+
+
 async def _call(method: str, path: str, json_body: dict | None = None) -> dict:
     async with httpx.AsyncClient(trust_env=False, timeout=TIMEOUT) as client:
         r = await client.request(method, f"{config.STAND_URL}{path}", json=json_body)

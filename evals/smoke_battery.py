@@ -27,7 +27,7 @@ async def main_async() -> int:
     setup_pool()
     scenarios = [s for s in load_scenarios() if s["id"] in SMOKE_SET]
     failed = 0
-    async with rl.client() as c:
+    async with rl.exclusive_client() as c:
         for scenario in scenarios:
             r = await run_scenario(c, scenario)
             mark = "ok " if r["ok"] else "FAIL"

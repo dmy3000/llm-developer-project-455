@@ -43,7 +43,7 @@ class Pep:
             "role": claims.get("role", ""),
             "scopes": claims.get("scope", "").split(),
         }
-        self.guard_state = guard_state or {"ok": True}  # verdikt guardrail текущего хода
+        self.guard_state = guard_state if guard_state is not None else {"ok": False}  # verdikt guardrail текущего хода
         self._opened = False
 
     async def _open(self) -> None:
@@ -70,7 +70,7 @@ class Pep:
                 "action": card.action,
                 "pending_id": card.pending_id,
                 "details": json.dumps(card.details, ensure_ascii=False),
-                "guard_ok": bool(self.guard_state.get("ok", True)),
+                "guard_ok": self.guard_state.get("ok") is True,
                 **self.subject,
             },
         }

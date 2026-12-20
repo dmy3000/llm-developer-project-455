@@ -11,6 +11,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse
 from starlette.routing import Route
 
+from core import db
 from services import store
 
 
@@ -113,7 +114,10 @@ async def admin_reset(request: Request) -> JSONResponse:
     """POST /mock/admin/reset — вернуть демо-данные в исходное состояние."""
     from core import seed as seed_mod
 
-    stats = seed_mod.seed()
+    try:
+        stats = seed_mod.seed(owner=request.headers.get("x-eval-owner"))
+    except db.StandBusy:
+        return JSONResponse({"error": "wrong_eval_target"}, status_code=409)
     return JSONResponse({"ok": True, **stats})
 
 
@@ -128,7 +132,11 @@ async def admin_fixtures(request: Request) -> JSONResponse:
     sub = body.get("sub", "")
     if not sub:
         return JSONResponse({"error": "sub_required"}, status_code=400)
-    applied = store.apply_fixtures(sub, body)
+    try:
+        with db.admin_write(request.headers.get("x-eval-owner")) as conn:
+            applied = store.apply_fixtures(sub, body, conn=conn)
+    except db.StandBusy:
+        return JSONResponse({"error": "wrong_eval_target"}, status_code=409)
     return JSONResponse({"ok": True, "applied": applied})
 
 

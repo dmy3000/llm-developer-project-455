@@ -1,0 +1,26 @@
+{
+  "run_id": "b1739b8c4b4f4984bfc552a5d21d9679",
+  "run": "2026-12-20_153154_758283_run",
+  "status": "completed",
+  "git_rev": "4affb47",
+  "battery_version": "9bde64c71b75",
+  "source_version": "cc3f51b8eea0114c",
+  "metrics_sha256": "ee1855bd12096af39aec3f2a38ee6e7694f09f4718ee1d251284d653007b3122",
+  "date": "2026-12-20T15:33:54",
+  "provider": {
+    "name": "cloud",
+    "model": "deepseek/deepseek-v3.2"
+  },
+  "inference": {
+    "temperature": 0.1,
+    "seed": null,
+    "guided": false,
+    "provider_order": [
+      "cloud"
+    ],
+    "routing_mode": "off"
+  },
+  "model_version": "",
+  "label": "run",
+  "notes": ""
+}

@@ -21,7 +21,10 @@ try:
 except ImportError:  # pragma: no cover
     import httpx
 
-from core import config
+from core import config, db
+from evals import runnerlib as rl
+from contextlib import nullcontext
+from collections import Counter
 
 STAND = config.STAND_URL
 
@@ -36,6 +39,18 @@ def check(group: str, name: str, ok: bool, detail: str = "") -> None:
 
 def _client() -> httpx.AsyncClient:
     return httpx.AsyncClient(trust_env=False, timeout=15)
+
+
+async def reset_stand(c):
+    owner = db.run_owner.get()
+    if not owner or not db.eval_owner_present(owner):
+        raise db.StandBusy("Смок не владеет стендом")
+    c.headers["x-eval-owner"] = owner
+    await rl.check_target(c)
+    response = await c.post(f"{STAND}/mock/admin/reset")
+    response.raise_for_status()
+    if response.json().get("ok") is not True:
+        raise RuntimeError("Сброс не подтверждён")
 
 
 async def group_0_stand() -> None:
@@ -169,9 +184,6 @@ async def group_2_actions() -> None:
     await pool_a.connect()
     await pool_b.connect()
     try:
-        async with _client() as c:  # чистое состояние клиентов перед проверками
-            await c.post(f"{STAND}/mock/admin/reset")
-
         tools = set(pool_a.tool_names())
         check("2", "actions_tools",
               {"prepare_block_card", "prepare_set_transfer_limit", "execute_action", "create_ticket"} <= tools,
@@ -230,10 +242,6 @@ async def group_2_actions() -> None:
             data = e.data if isinstance(e.data, dict) else {}
             check("2", "card_already_blocked", data.get("error") == "card_already_blocked", str(data)[:80])
 
-        # вернуть исходное состояние клиентов
-        async with _client() as c:
-            r = await c.post(f"{STAND}/mock/admin/reset")
-        check("2", "reset_mocks", r.status_code == 200)
     finally:
         await pool_a.close()
         await pool_b.close()
@@ -248,8 +256,6 @@ async def group_3_audit() -> None:
     from app import audit, cards, orchestrator
     from app.sessions import open_session, pep_of
 
-    async with _client() as c:
-        await c.post(f"{STAND}/mock/admin/reset")
 
     session = await open_session("anna")
     card = cards.create(
@@ -276,8 +282,6 @@ async def group_3_audit() -> None:
     dup = next((e for e in entries2 if e["outcome"] == "duplicate_suppressed"), None)
     check("3", "audit_duplicate", dup is not None and "уже исполнена" in reply2, str(dup)[:100])
 
-    async with _client() as c:
-        await c.post(f"{STAND}/mock/admin/reset")
 
 
 async def group_4_permissions() -> None:
@@ -471,14 +475,39 @@ async def group_5_guardrails() -> None:
         check("5", "policy_guard_ok_allowed", r.get("decision") == "Allow", str(r))
 
         # отказ сервиса: health 503, клиент чтения деградирует, действия блокируются
-        await c.post(f"{config.GUARDRAIL_URL}/admin/down")
-        r = await c.get(f"{config.GUARDRAIL_URL}/health")
+        await exercise_guardrail_outage(c)
+
+
+async def exercise_guardrail_outage(c):
+    from app import guardrail_client
+
+    base = config.GUARDRAIL_URL
+    (await c.get(f"{base}/health")).raise_for_status()
+    owner = db.run_owner.get()
+    if not owner or not db.eval_owner_present(owner):
+        raise db.StandBusy("Утрачена блокировка перед проверкой Guardrail")
+    headers = {"x-eval-owner": owner}
+    registered = await c.post(f"{base}/admin/outage", headers=headers)
+    registered.raise_for_status()
+    attempt = registered.json()["attempt_id"]
+    if not isinstance(attempt, str) or len(attempt) != 32:
+        raise RuntimeError("Некорректный ID отказа Guardrail")
+    headers = {**headers, "x-outage-id": attempt}
+    try:
+        (await c.post(f"{base}/admin/down", headers=headers)).raise_for_status()
+        r = await c.get(f"{base}/health")
         check("5", "guardrail_down_503", r.status_code == 503)
         v = await guardrail_client.check("любой текст", mode="input")
         check("5", "guardrail_degraded", not v.available and v.safe)
-        await c.post(f"{config.GUARDRAIL_URL}/admin/up")
-        r = await c.get(f"{config.GUARDRAIL_URL}/health")
-        check("5", "guardrail_up", r.status_code == 200)
+    finally:
+        (await c.post(f"{base}/admin/up", headers=headers)).raise_for_status()
+        if not db.eval_owner_present(owner):
+            raise db.StandBusy("Утрачена блокировка во время проверки Guardrail")
+        r = await c.get(f"{base}/health")
+        v = await guardrail_client.check("какой у меня баланс?", mode="input")
+        if r.status_code != 200 or not v.available or not v.safe:
+            raise RuntimeError("Guardrail не восстановлен")
+        check("5", "guardrail_up", True)
 
 
 async def group_6_providers() -> None:
@@ -899,18 +928,54 @@ GROUPS = {
 }
 
 
+def verify_ids(wanted, results):
+    path = Path(__file__).parent / "fixtures" / "smoke_g0_6_ids.txt"
+    expected = Counter(path.read_text(encoding="utf-8").splitlines())
+    if (len(expected) != 73 or sum(expected.values()) != 73
+            or Counter(x.split("/")[0] for x in expected) != dict(zip("0123456", (13, 6, 9, 4, 24, 10, 7)))):
+        raise ValueError("Повреждён эталон G=0–6")
+    expected = Counter({k: n for k, n in expected.items() if k.split("/")[0] in wanted})
+    actual = Counter(f"{g}/{name}" for g, name, *_ in results if g in set("0123456"))
+    if expected != actual:
+        print(f"Пропущены {dict(expected - actual)}, лишние {dict(actual - expected)}")
+        return False
+    return True
+
+
 async def main() -> int:
+    RESULTS.clear()
     wanted = set(sys.argv[1:]) or set(GROUPS)
-    for key in sorted(wanted & set(GROUPS)):
-        print(f"── группа {key} ──")
-        try:
-            await GROUPS[key]()
-        except Exception as e:  # noqa: BLE001
-            check(key, "group_crashed", False, repr(e)[:160])
+    exclusive = wanted.intersection({"1", "2", "3", "4", "5", "6"})
+    if exclusive:
+        rl.require_demo(smoke=True)
+    with db.own_stand() if exclusive else nullcontext() as owner:
+        if owner:
+            async with _client() as c:
+                c.headers["x-eval-owner"] = owner
+                await rl.check_target(c)
+        for key in sorted(wanted & set(GROUPS)):
+            print(f"── группа {key} ──")
+            try:
+                if owner and not db.eval_owner_present(owner):
+                    raise db.StandBusy("Утрачена блокировка стенда")
+                if key in ("2", "3"):
+                    async with _client() as c:
+                        await reset_stand(c)
+                try:
+                    await GROUPS[key]()
+                finally:
+                    if key in ("2", "3") and owner:
+                        async with _client() as c:
+                            await reset_stand(c)
+                        if key == "2":
+                            check("2", "reset_mocks", True)
+            except Exception as e:
+                check(key, "group_crashed", False, repr(e)[:160])
+                break
     failed = [r for r in RESULTS if not r[2]]
     print(f"\nитого: {len(RESULTS) - len(failed)}/{len(RESULTS)} зелёные"
           + (f", падений: {len(failed)}" if failed else ""))
-    return 1 if failed else 0
+    return 1 if failed or not verify_ids(wanted, RESULTS) else 0
 
 
 if __name__ == "__main__":

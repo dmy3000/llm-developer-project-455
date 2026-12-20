@@ -12,6 +12,7 @@ strict_json_schema=False): строгий режим JSON-схем слишко�
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 from datetime import datetime
@@ -47,7 +48,7 @@ def _slug(text: str) -> str:
     return keep[:40] or "call"
 
 
-def _capture(trace_id, agent_label, provider, task, result, latency_ms, usage) -> None:
+def _capture(trace_id, agent_label, provider, task, result, latency_ms, generations) -> None:
     """Дамп вызова в LLM_CAPTURE_DIR для датасета дообучения (шаг дистилляции).
 
     llm_calls хранит счётчики, но не тексты: захват закрывает эту дыру на
@@ -73,8 +74,9 @@ def _capture(trace_id, agent_label, provider, task, result, latency_ms, usage) -
             "input": task,
             "thread": result.to_input_list(),
             "final_output": dump() if dump and not isinstance(final, str) else final,
-            "input_tokens": usage.input_tokens or 0,
-            "output_tokens": usage.output_tokens or 0,
+            "generations": generations,
+            "input_tokens": _total(generations, "input_tokens"),
+            "output_tokens": _total(generations, "output_tokens"),
             "latency_ms": latency_ms,
         }
         name = f"{_CAPTURE_SEQ:04d}_{trace_id or 'notrace'}_{_slug(agent_label)}.json"
@@ -84,36 +86,37 @@ def _capture(trace_id, agent_label, provider, task, result, latency_ms, usage) -
         pass
 
 
+def _total(generations, key):
+    values = [g[key] for g in generations]
+    return sum(values) if values and None not in values else None
+
+
 async def run_logged(agent, task, *, trace_id: str = ""):
-    """Вызов агента через inference с записью в llm_calls → result.
-
-    Провайдера выбирает inference (пул + sticky по trace_id); каждый
-    вызов пишется в llm_calls (провайдер, версия, модель, токены,
-    латентность) — фундамент стоимости сценария и разбора инцидентов.
-    Через неё идут и доменные агенты, и планировщик.
-    """
+    """Запись каждой успешной генерации до перехода к следующему шагу агента."""
     import time
-
-    from core import db
-
+    from core import usage
     from inference import run, version_of
 
-    t0 = time.perf_counter()
-    result, provider = await run(agent, task, trace_id=trace_id, agent_id=agent.name)
-    latency_ms = int((time.perf_counter() - t0) * 1000)
+    generations = []
 
-    usage = result.context_wrapper.usage
-    _capture(trace_id, f"{provider.name}:{agent.name}", provider, task, result, latency_ms, usage)
-    db.execute(
-        "insert into llm_calls(trace_id, agent, model, provider, model_version,"
-        " input_tokens, output_tokens, latency_ms)"
-        " values (%s, %s, %s, %s, %s, %s, %s, %s)",
-        (
-            trace_id or None, f"{provider.name}:{agent.name}", provider.model,
-            provider.name, version_of(provider),
-            usage.input_tokens or 0, usage.output_tokens or 0, latency_ms,
-        ),
-    )
+    def record(provider, counts, latency_ms):
+        name = provider.name
+        version = version_of(provider)
+        generations.append(dict(provider=name, model=provider.model, model_version=version,
+                                input_tokens=counts[0], output_tokens=counts[1], latency_ms=latency_ms))
+        try:
+            usage.record((trace_id or None, f"{name}:{agent.name}", provider.model, name,
+                          version, *counts, latency_ms))
+        except Exception as exc:
+            # Ошибка учёта не должна повторно запустить агента или инструмент.
+            logging.getLogger(__name__).error("trace=%s provider=%s usage_error=%s",
+                                             trace_id, name, type(exc).__name__)
+            raise
+
+    start = time.monotonic()
+    result, provider = await run(agent, task, trace_id=trace_id, agent_id=agent.name, on_generation=record)
+    _capture(trace_id, f"{provider.name}:{agent.name}", provider, task, result,
+             int((time.monotonic() - start) * 1000), generations)
     return result
 
 

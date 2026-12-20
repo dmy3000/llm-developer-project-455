@@ -30,7 +30,20 @@ async def execute(key: str, sub: str, action: str, fn: Callable[[], Awaitable[di
     if row is not None and row["result"] is not None:
         return StoredResult(duplicate=True, result=row["result"])
 
-    result = await fn()
+    try:
+        result = await fn()
+    except Exception:
+        # Мок записывает результат блокировки и лимита вместе с изменением.
+        # После потери ответа допустима только сверка по тому же ключу.
+        if action not in {"block_card", "set_transfer_limit"}:
+            raise
+        saved = db.fetchone(
+            "select result from idempotency where key=%s and sub=%s and action=%s",
+            (key, sub, action),
+        )
+        if not saved or not saved["result"] or "after" not in saved["result"]:
+            raise
+        return StoredResult(duplicate=False, result={"outcome": "executed", **saved["result"]})
     if result.get("outcome") in (None, "error", "bad_arguments") or result.get("error"):
         return StoredResult(duplicate=False, result=result)  # сбой — ключ не занимаем
 

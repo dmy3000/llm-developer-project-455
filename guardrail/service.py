@@ -23,6 +23,9 @@ from __future__ import annotations
 
 import asyncio
 import os
+import time
+from dataclasses import dataclass
+from uuid import uuid4
 
 import uvicorn
 from starlette.applications import Starlette
@@ -30,9 +33,37 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse
 from starlette.routing import Route
 
+from core import db
 from core.config import GUARDRAIL_PORT
 
+# Ручной режим независим от кратковременного отказа смока.
 _available = True
+OUTAGE_TTL = 45
+
+
+@dataclass
+class Outage:
+    owner: str
+    attempt_id: str
+    deadline: float
+    down: bool = False
+
+
+_outage: Outage | None = None
+
+
+def _current():
+    global _outage
+    if _outage and time.monotonic() >= _outage.deadline:
+        _outage = None
+    return _outage
+
+
+def available():
+    outage = _current()
+    return _available and not (outage and outage.down)
+
+
 _model: object | None = None
 _model_lock = asyncio.Lock()
 
@@ -95,7 +126,7 @@ async def _model_verdict(text: str) -> dict:
 
 async def check(request: Request) -> JSONResponse:
     """POST /check — {"text": ..., "mode": "input"|"output"}."""
-    if not _available:
+    if not available():
         return JSONResponse({"error": "unavailable"}, status_code=503)
     body = await request.json()
     text = body.get("text", "")
@@ -111,20 +142,57 @@ async def check(request: Request) -> JSONResponse:
     return JSONResponse(verdict)
 
 
+def _switch(request, operation):
+    """Переход без await. Закрытый ID нельзя повторно зарегистрировать."""
+    global _available, _outage
+    owner = request.headers.get("x-eval-owner")
+    attempt = request.headers.get("x-outage-id")
+    if owner is None and attempt is None and operation != "register":
+        _available = operation == "up"
+        return JSONResponse({"available": available()})
+    denied = JSONResponse({"error": "outage_not_owned"}, status_code=409)
+    if not owner:
+        return denied
+    if operation == "up":
+        # Даже после потери сессии разрешена очистка только своей попытки.
+        current = _current()
+        if current and (current.owner, current.attempt_id) != (owner, attempt):
+            return denied
+        _outage = None
+        return JSONResponse({"available": available()})
+    try:
+        with db.admin_write(owner):
+            current = _current()
+            if operation == "register":
+                if attempt is not None or not _available or (current and current.owner == owner):
+                    return denied
+                if current and current.down:
+                    return denied
+                _outage = Outage(owner, uuid4().hex, time.monotonic() + OUTAGE_TTL)
+                return JSONResponse({"attempt_id": _outage.attempt_id})
+            if (not _available or not current
+                    or (owner, attempt) != (current.owner, current.attempt_id)):
+                return denied
+            current.down = True
+            return JSONResponse({"available": False})
+    except db.StandBusy:
+        return denied
+
+
+async def register(request: Request) -> JSONResponse:
+    return _switch(request, "register")
+
+
 async def admin_down(request: Request) -> JSONResponse:
-    global _available
-    _available = False
-    return JSONResponse({"available": False})
+    return _switch(request, "down")
 
 
 async def admin_up(request: Request) -> JSONResponse:
-    global _available
-    _available = True
-    return JSONResponse({"available": True})
+    return _switch(request, "up")
 
 
 async def health(request: Request) -> JSONResponse:
-    if not _available:
+    if not available():
         return JSONResponse({"status": "down"}, status_code=503)
     return JSONResponse({"status": "ok"})
 
@@ -133,6 +201,7 @@ def build_app() -> Starlette:
     return Starlette(
         routes=[
             Route("/check", check, methods=["POST"]),
+            Route("/admin/outage", register, methods=["POST"]),
             Route("/admin/down", admin_down, methods=["POST"]),
             Route("/admin/up", admin_up, methods=["POST"]),
             Route("/health", health, methods=["GET"]),

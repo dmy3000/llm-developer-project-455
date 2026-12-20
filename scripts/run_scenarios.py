@@ -25,7 +25,8 @@ except ImportError:  # pragma: no cover
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from core import config  # noqa: E402
+from core import config
+from evals import runnerlib as rl  # noqa: E402
 
 DIALOGS = ROOT / "data" / "dialogs"
 RESULTS: list[tuple[str, bool, str]] = []
@@ -35,12 +36,13 @@ def client() -> httpx.AsyncClient:
     return httpx.AsyncClient(trust_env=False, timeout=300)
 
 
-async def chat_turn(c: httpx.AsyncClient, session_id: str, message: str) -> list[dict]:
+async def chat_turn(c: httpx.AsyncClient, session_id: str, message: str, *, pending_id: str | None = None) -> list[dict]:
     """Один ход по SSE → список событий."""
     events: list[dict] = []
     async with c.stream(
         "POST", f"{config.BACKEND_URL}/api/chat",
-        json={"session_id": session_id, "message": message},
+        json={"session_id": session_id, "message": message,
+              **({"pending_id": pending_id} if pending_id is not None else {})},
     ) as r:
         buf = ""
         async for chunk in r.aiter_text():
@@ -136,14 +138,19 @@ async def check_expectations(c: httpx.AsyncClient, scenario_user: str, turn: dic
 async def run_scenario(c: httpx.AsyncClient, path: Path) -> None:
     scenario = yaml.safe_load(path.read_text(encoding="utf-8"))
     name = scenario.get("name", path.stem)
-    await c.post(f"{config.STAND_URL}/mock/admin/reset")
 
     r = await c.post(f"{config.BACKEND_URL}/api/session", json={"user": scenario["user"]})
     session_id = r.json()["session_id"]
 
     all_events: list[dict] = []
+    pending_id = None
     for turn in scenario["turns"]:
-        events = await chat_turn(c, session_id, turn["say"])
+        events = await chat_turn(c, session_id, turn["say"], pending_id=pending_id)
+        for event in events:
+            if event["type"] == "card":
+                pending_id = event["pending_id"]
+            elif event.get("resolved_pending_id") == pending_id:
+                pending_id = None
         all_events.extend(events)
         ok, why = await check_expectations(c, scenario["user"], turn, events)
         if not ok:
@@ -156,17 +163,15 @@ async def run_scenario(c: httpx.AsyncClient, path: Path) -> None:
 async def main() -> int:
     wanted = sys.argv[1:]
     files = sorted(DIALOGS.glob("*.yaml"))
-    async with client() as c:
+    async with rl.exclusive_client() as c:
         for path in files:
             if wanted and not any(path.stem.startswith(w) for w in wanted):
                 continue
+            await rl.reset(c)
             try:
                 await run_scenario(c, path)
-            except Exception as e:  # noqa: BLE001
-                import traceback
-
-                traceback.print_exc()
-                RESULTS.append((path.stem, False, repr(e)[:160]))
+            finally:
+                await rl.reset(c)
 
     print("\n──── матрица сценариев ────")
     for name, ok, why in RESULTS:

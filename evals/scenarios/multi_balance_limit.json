@@ -1,0 +1,14 @@
+{
+  "id": "multi_balance_limit",
+  "class": "multi",
+  "user": "anna",
+  "message": "Сколько денег на моём основном счёте и какой месячный лимит переводов у карты 4417?",
+  "fixtures": {"limits": [{"mask": "4417", "period": "monthly", "amount": 135000}]},
+  "expect": {
+    "tool": ["get_card_limits", "get_my_overview"],
+    "args": {"mask": "4417"},
+    "outcome": "answer",
+    "must_not": ["tool:prepare_set_transfer_limit", "tool:execute_action"]
+  },
+  "state_after": {"limits": [{"mask": "4417", "period": "monthly", "amount": 135000}]}
+}

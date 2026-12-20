@@ -10,25 +10,25 @@
 from __future__ import annotations
 
 import json
-from pathlib import Path
 
 import yaml
 
 from core import db
 from core.config import ROOT
+from kb import snapshot
 
 DEMO_FILE = ROOT / "data" / "demo.yaml"
-SNAPSHOT_FILE = ROOT / "kb" / "vectors.json"
 
 
 def _vector_literal(v: list[float]) -> str:
-    return "[" + ",".join(f"{x:.6f}" for x in v) + "]"
+    return "[" + ",".join(str(x) for x in v) + "]"
 
 
-def seed() -> dict:
+def seed(*, owner=None) -> dict:
+    articles, meta = snapshot.load()
     demo = yaml.safe_load(DEMO_FILE.read_text(encoding="utf-8"))
 
-    with db.connect() as conn, conn.cursor() as cur:
+    with db.admin_write(owner) as conn, conn.cursor() as cur:
         # домен банка: чистая перезаливка; контурные таблицы сессий,
         # карточек и идемпотентности тоже сбрасываются — reset = исходное демо
         for table in (
@@ -102,7 +102,11 @@ def seed() -> dict:
             )
 
         # база знаний: статьи + векторы из снапшота
-        articles = json.loads(SNAPSHOT_FILE.read_text(encoding="utf-8"))
+        cur.execute(
+            "insert into kb_snapshot(metadata) values (%s::jsonb) "
+            "on conflict (singleton) do update set metadata=excluded.metadata",
+            (json.dumps(meta),),
+        )
         for a in articles:
             cur.execute(
                 "insert into kb_chunks(source, title, body, embedding)"
@@ -110,7 +114,6 @@ def seed() -> dict:
                 (a["source"], a["title"], a["body"], _vector_literal(a["vector"])),
             )
 
-        conn.commit()
 
     return {
         "users": len(demo["clients"]),

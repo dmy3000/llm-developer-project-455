@@ -31,7 +31,8 @@ import uvicorn
 from mcp.server.auth.middleware.auth_context import get_access_token
 from mcp.shared.exceptions import MCPError
 from starlette.applications import Starlette
-from starlette.routing import Mount
+from starlette.responses import JSONResponse
+from starlette.routing import Mount, Route
 
 from actions import service as actions_service
 from actions.contracts import ActionError
@@ -136,8 +137,16 @@ async def lifespan(app):
         await manager.__aexit__(None, None, None)
 
 
+async def health(request):
+    owner = request.headers.get("x-eval-owner")
+    if not owner:
+        return JSONResponse({"status": "ok"})
+    ready = await actions_service.stand_ready(owner)
+    return JSONResponse({"eval_ready": ready})
+
+
 app = Starlette(
-    routes=[Mount("/actions", app=ACTIONS.streamable_http_app())],
+    routes=[Route("/health", health), Mount("/actions", app=ACTIONS.streamable_http_app())],
     lifespan=lifespan,
 )
 
