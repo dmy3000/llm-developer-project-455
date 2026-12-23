@@ -105,7 +105,8 @@ async def tickets_create(request: Request) -> JSONResponse:
     """POST /mock/tickets/create {"sub", "subject", "note"} — создать обращение."""
     body = await request.json()
     result = store.create_ticket(
-        body.get("sub", ""), body.get("subject", ""), body.get("note", "")
+        body.get("sub", ""), body.get("subject", ""), body.get("note", ""),
+        delivery=body.get("delivery"),
     )
     return JSONResponse(result)
 

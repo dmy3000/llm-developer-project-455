@@ -39,6 +39,7 @@ class Session:
     action_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     action_result: tuple | None = None
     ticket: escalation.Result | None = None
+    delivery: dict | None = None
     kb_searches: list[dict] | None = None  # только на время проверяемого хода
 
     @asynccontextmanager
@@ -57,6 +58,7 @@ class Session:
                 finish_turn(self.trace_id)
                 self.action_result = None
                 self.ticket = None
+                self.delivery = None
                 self.guard_state["handoff"] = False
                 self.guard_state["ok"] = False
                 if self.candidate is not None:

@@ -108,10 +108,12 @@ async function openSession() {
   addMsg('sys', `сессия открыта для ${data.name} (${data.role})`);
 }
 
-async function send(text) {
-  addMsg('user', text);
-  const payload = { session_id: sessionId, message: text };
-  if (visibleId) payload.pending_id = visibleId;
+async function send(text, previous = null) {
+  if (busy || (previous && previous.session_id !== sessionId)) return;
+  if (!previous) addMsg('user', text);
+  const payload = previous || { session_id: sessionId, message: text, message_id: crypto.randomUUID() };
+  if (!previous && visibleId) payload.pending_id = visibleId;
+  let completed = false;
   log.querySelectorAll('.card button').forEach(b => b.disabled = true);
   busy = true; $('send').disabled = true;
   try {
@@ -132,11 +134,22 @@ async function send(text) {
         const chunk = buf.slice(0, idx); buf = buf.slice(idx + 2);
         const line = chunk.split('\n').find(l => l.startsWith('data: '));
         if (!line) continue;
-        handleEvent(JSON.parse(line.slice(6)));
+        const event = JSON.parse(line.slice(6));
+        if (event.type === "done") completed = true;
+        handleEvent(event);
       }
     }
+    if (!completed) throw new Error('Поток прерван');
   } catch (e) {
-    addMsg('sys', `сеть: ${e}`);
+    const row = addMsg('sys', 'Связь прервалась. ');
+    const retry = document.createElement('button');
+    retry.textContent = 'Повторить отправку';
+    retry.onclick = () => {
+      if (busy || sessionId !== payload.session_id) return;
+      retry.disabled = true;
+      send(text, payload);
+    };
+    row.appendChild(retry);
   } finally {
     busy = false; $('send').disabled = false;
     log.querySelectorAll('.card:not(.done) button').forEach(b => b.disabled = false);

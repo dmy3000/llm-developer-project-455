@@ -13,6 +13,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException, Request
@@ -112,6 +113,10 @@ async def chat(request: Request) -> StreamingResponse:
     pending_id = body.get("pending_id")
     if "pending_id" in body and (not isinstance(pending_id, str) or not pending_id.strip()):
         raise HTTPException(status_code=400, detail="ожидается непустой pending_id")
+    message_id = body.get("message_id")
+    if "message_id" in body and (not isinstance(message_id, str)
+                                 or not re.fullmatch(r"[a-zA-Z0-9_-]{1,96}", message_id)):
+        raise HTTPException(status_code=400, detail="Некорректный message_id")
     message = str(body.get("message", "")).strip()
     if not message:
         raise HTTPException(status_code=400, detail="пустое сообщение")
@@ -121,6 +126,9 @@ async def chat(request: Request) -> StreamingResponse:
     async def run() -> None:
         try:
             async with session.turn() as trace_id:
+                if message_id:
+                    from app.escalation import delivery_for
+                    session.delivery = delivery_for(session, message_id, message, pending_id)
                 evaluating = _eval_request(request)
                 if evaluating:
                     session.kb_searches = []

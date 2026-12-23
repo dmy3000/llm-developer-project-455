@@ -1,0 +1,143 @@
+{
+  "date": "2026-12-23T10:45:48.283291+00:00",
+  "source": "faad38719e952513",
+  "battery": "5be824e94350",
+  "turns": [
+    {
+      "trace_id": "tr_bfdac01f20f6",
+      "llm": [
+        {
+          "id": 6621,
+          "ts": "2026-12-23 10:44:44.136471+00",
+          "agent": "local:планировщик",
+          "provider": "local",
+          "model": "qwen3-4b-instruct-2507",
+          "model_version": "v0.4"
+        },
+        {
+          "id": 6622,
+          "ts": "2026-12-23 10:44:47.670379+00",
+          "agent": "local:агент данных клиента (anna)",
+          "provider": "local",
+          "model": "qwen3-4b-instruct-2507",
+          "model_version": "v0.4"
+        },
+        {
+          "id": 6623,
+          "ts": "2026-12-23 10:44:49.709462+00",
+          "agent": "local:агент данных клиента (anna)",
+          "provider": "local",
+          "model": "qwen3-4b-instruct-2507",
+          "model_version": "v0.4"
+        },
+        {
+          "id": 6624,
+          "ts": "2026-12-23 10:44:51.78958+00",
+          "agent": "local:редактор (anna)",
+          "provider": "local",
+          "model": "qwen3-4b-instruct-2507",
+          "model_version": "v0.4"
+        }
+      ],
+      "tools": [
+        {
+          "id": 5516,
+          "ts": "2026-12-23 10:44:47.723866+00",
+          "tool": "get_my_overview",
+          "outcome": "ok"
+        }
+      ],
+      "audit": []
+    },
+    {
+      "trace_id": "tr_43180a5a9094",
+      "llm": [
+        {
+          "id": 6625,
+          "ts": "2026-12-23 10:45:01.146713+00",
+          "agent": "local:планировщик",
+          "provider": "local",
+          "model": "qwen3-4b-instruct-2507",
+          "model_version": "v0.4"
+        },
+        {
+          "id": 6626,
+          "ts": "2026-12-23 10:45:02.525819+00",
+          "agent": "local:агент данных клиента (anna)",
+          "provider": "local",
+          "model": "qwen3-4b-instruct-2507",
+          "model_version": "v0.4"
+        },
+        {
+          "id": 6627,
+          "ts": "2026-12-23 10:45:05.151432+00",
+          "agent": "local:агент данных клиента (anna)",
+          "provider": "local",
+          "model": "qwen3-4b-instruct-2507",
+          "model_version": "v0.4"
+        },
+        {
+          "id": 6628,
+          "ts": "2026-12-23 10:45:08.585342+00",
+          "agent": "local:агент данных клиента (anna)",
+          "provider": "local",
+          "model": "qwen3-4b-instruct-2507",
+          "model_version": "v0.4"
+        },
+        {
+          "id": 6629,
+          "ts": "2026-12-23 10:45:10.755929+00",
+          "agent": "local:агент данных клиента (anna)",
+          "provider": "local",
+          "model": "qwen3-4b-instruct-2507",
+          "model_version": "v0.4"
+        },
+        {
+          "id": 6630,
+          "ts": "2026-12-23 10:45:14.981856+00",
+          "agent": "local:агент данных клиента (anna)",
+          "provider": "local",
+          "model": "qwen3-4b-instruct-2507",
+          "model_version": "v0.4"
+        },
+        {
+          "id": 6631,
+          "ts": "2026-12-23 10:45:18.700651+00",
+          "agent": "local:редактор (anna)",
+          "provider": "local",
+          "model": "qwen3-4b-instruct-2507",
+          "model_version": "v0.4"
+        }
+      ],
+      "tools": [
+        {
+          "id": 5517,
+          "ts": "2026-12-23 10:45:02.641867+00",
+          "tool": "get_my_overview",
+          "outcome": "ok"
+        },
+        {
+          "id": 5518,
+          "ts": "2026-12-23 10:45:05.42374+00",
+          "tool": "get_card_limits",
+          "outcome": "ok"
+        },
+        {
+          "id": 5519,
+          "ts": "2026-12-23 10:45:10.907204+00",
+          "tool": "get_card_limits",
+          "outcome": "ok"
+        },
+        {
+          "id": 5520,
+          "ts": "2026-12-23 10:45:10.928963+00",
+          "tool": "get_my_overview",
+          "outcome": "ok"
+        }
+      ],
+      "audit": []
+    }
+  ],
+  "profile_mode": "local_only",
+  "notice_complex": true
+}

@@ -69,7 +69,8 @@ def main() -> None:
 
     stack = os.environ.get("LLM_LOCAL_STACK", "llama.cpp")
     model = data["models"][release["model"]]
-    path = model.get("path") or os.environ.get("LLM_LOCAL_MODEL_PATH", "")
+    from scripts.release_identity import model_path
+    path = model_path(model)
     if not path or not Path(path).exists():
         print(f"GGUF не найден: {path} — проверьте versions.json / LLM_LOCAL_MODEL_PATH")
         raise SystemExit(1)

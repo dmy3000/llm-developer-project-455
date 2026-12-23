@@ -180,7 +180,7 @@ async def next_plan(planner, history: list, message: str, trace_id: str = ""):
     import os
     from app.llm import InvalidOutput, run_logged
     from core import usage
-    from inference import guided, version_of
+    from inference import guided, version_of, providers
 
     run_input = [*history, {"role": "user", "content": message}] if history else message
     try:
@@ -203,9 +203,21 @@ async def next_plan(planner, history: list, message: str, trace_id: str = ""):
         messages = [{"role": "system", "content": PLANNER_PROMPT +
                      "\nИсправь ошибку валидации плана " + str(error)},
                     *context[-3:], user]
-        fixed = await guided.guided_chat(
-            messages, Plan.model_json_schema(), on_generation=record,
-            normalize=lambda obj: Plan.model_validate(obj, strict=True).model_dump())
+        try:
+            fixed = await guided.guided_chat(
+                messages, Plan.model_json_schema(), on_generation=record,
+                normalize=lambda obj: Plan.model_validate(obj, strict=True).model_dump())
+        except (guided.httpx.TransportError, guided.httpx.HTTPStatusError) as exc:
+            if isinstance(exc, guided.httpx.HTTPStatusError):
+                status = exc.response.status_code
+                if status != 429 and not 500 <= status < 600:
+                    raise
+            if not providers.route_evidence(trace_id):
+                raise
+            providers.failed(trace_id, provider)
+            # У планировщика нет инструментов. Повторяем только генерацию через защищённый пул.
+            result = await run_logged(planner, run_input, trace_id=trace_id)
+            return result.final_output, result.to_input_list()
         plan = Plan.model_validate(fixed)
         return plan, [*history, user, {"role": "assistant", "content": plan.model_dump_json()}]
     return result.final_output, result.to_input_list()

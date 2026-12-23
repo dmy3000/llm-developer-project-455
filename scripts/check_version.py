@@ -67,7 +67,7 @@ def main() -> None:
     from evals.profile import profile
     check("inference_profile", manifest["inference"] == release["inference"]
           and all(manifest["profile"].get(k) == v for k, v in profile().items()))
-    from scripts.release_identity import is_cloud
+    from scripts.release_identity import is_cloud, model_path
     try:
         cloud = is_cloud(release, manifest)
     except (ValueError, KeyError, TypeError) as exc:
@@ -79,7 +79,7 @@ def main() -> None:
         # 1. чексумма файла
         model_key = release["model"]
         model = data.get("models", {}).get(model_key, {})
-        path_str = model.get("path") or os.environ.get("LLM_LOCAL_MODEL_PATH", "")
+        path_str = model_path(model)
         path = Path(path_str)
         if not path.is_file():
             check("model_file_exists", False, str(path))

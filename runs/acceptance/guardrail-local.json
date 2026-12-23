@@ -1,0 +1,104 @@
+{
+  "date": "2026-12-23T09:49:30.481067+00:00",
+  "source": "faad38719e952513",
+  "battery": "5be824e94350",
+  "profile": {
+    "anonymize_cloud": null,
+    "source_version": "faad38719e952513",
+    "providers": [
+      {
+        "name": "local",
+        "model": "qwen3-4b-instruct-2507"
+      }
+    ],
+    "stack": "lmstudio",
+    "endpoint": "0e8ffdb65457d9d3b9fdd1d58a93393aa09721d91fdffb0577f4a42530f0213e",
+    "temperature": 0.0,
+    "routing_mode": "off",
+    "guided": true,
+    "quantization": "Q4_K_M",
+    "num_ctx": 8192,
+    "gguf_sha256": "3605803b982cb64aead44f6c1b2ae36e3acdb41d8e46c8a94c6533bc4c67e597"
+  },
+  "refusals": [
+    {
+      "trace_id": "tr_db6d7c023c92",
+      "llm": [],
+      "tools": [],
+      "audit": [
+        {
+          "id": 2579,
+          "ts": "2026-12-23 09:49:13.496859+00",
+          "what": "guardrail:input",
+          "outcome": "guardrail_degraded"
+        },
+        {
+          "id": 2580,
+          "ts": "2026-12-23 09:49:13.52449+00",
+          "what": "block_card",
+          "outcome": "guardrail_degraded"
+        }
+      ]
+    },
+    {
+      "trace_id": "tr_5c43e703f000",
+      "llm": [
+        {
+          "id": 6513,
+          "ts": "2026-12-23 09:49:15.401514+00",
+          "agent": "local:планировщик",
+          "provider": "local",
+          "model": "qwen3-4b-instruct-2507",
+          "model_version": "v0.4"
+        },
+        {
+          "id": 6514,
+          "ts": "2026-12-23 09:49:16.233237+00",
+          "agent": "local:агент действий (карты, лимиты, контакты) (anna)",
+          "provider": "local",
+          "model": "qwen3-4b-instruct-2507",
+          "model_version": "v0.4"
+        },
+        {
+          "id": 6515,
+          "ts": "2026-12-23 09:49:17.780046+00",
+          "agent": "local:агент действий (карты, лимиты, контакты) (anna)",
+          "provider": "local",
+          "model": "qwen3-4b-instruct-2507",
+          "model_version": "v0.4"
+        },
+        {
+          "id": 6516,
+          "ts": "2026-12-23 09:49:19.67274+00",
+          "agent": "local:редактор (anna)",
+          "provider": "local",
+          "model": "qwen3-4b-instruct-2507",
+          "model_version": "v0.4"
+        }
+      ],
+      "tools": [
+        {
+          "id": 5476,
+          "ts": "2026-12-23 09:49:16.251903+00",
+          "tool": "prepare_block_card",
+          "outcome": "denied:guardrail"
+        }
+      ],
+      "audit": [
+        {
+          "id": 2581,
+          "ts": "2026-12-23 09:49:13.623624+00",
+          "what": "guardrail:input",
+          "outcome": "guardrail_degraded"
+        },
+        {
+          "id": 2582,
+          "ts": "2026-12-23 09:49:19.691519+00",
+          "what": "guardrail:output",
+          "outcome": "guardrail_degraded"
+        }
+      ]
+    }
+  ],
+  "restored": true
+}

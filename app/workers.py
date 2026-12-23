@@ -160,6 +160,30 @@ def cards_only(message: str) -> bool:
     return bool(words & cards and words & request and words <= cards | request | modifiers)
 
 
+async def prepare_explicit_limit(message, run, tools):
+    """Если агент только ответил текстом, распознаём полную команду клиента."""
+    if run["tools"]:
+        return run  # В том числе при отказе PDP или неизвестном результате.
+    tool = next((t for t in tools if t.name == "prepare_set_transfer_limit"), None)
+    if tool is None:
+        return run
+    match = re.fullmatch(
+        r"(?:подними|увеличь|поставь|установи|измени|снизь) "
+        r"(дневной|суточный|месячный) лимит (?:переводов|на переводы) "
+        r"(?:по|на) карте [•*]?([0-9]{4}) до "
+        r"([1-9][0-9]{0,8}|[1-9][0-9]{0,2}(?: [0-9]{3}){1,2})"
+        r"(?: (?:рублей|рубля|рубль|руб|₽))?[.!]?",
+        " ".join(message.casefold().split()),
+    )
+    if not match:
+        return run
+    period, mask, amount = match.groups()
+    args = dict(mask=mask, period="monthly" if period == "месячный" else "daily",
+                amount=int(amount.replace(" ", "")))
+    result = json.loads(await tool.on_invoke_tool(None, json.dumps(args)))
+    return dict(run, tools=[dict(tool=tool.name, args=args, result=result)], report="")
+
+
 async def card_list(run, tools):
     """Проверяем список по результату агента. Если модель пропустила чтение, запрашиваем его сами."""
     calls = run["tools"]

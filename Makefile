@@ -79,6 +79,10 @@ smoke-battery:
 scenarios:
 	python scripts/run_scenarios.py
 
+.PHONY: acceptance-matrix
+acceptance-matrix:
+	ACCEPTANCE_DIALOGS="$${ACCEPTANCE_DIALOGS:-runs/matrix-$$(date +%Y%m%d-%H%M%S).json}" python scripts/run_scenarios.py
+
 dataset:
 	python -m scripts.build_dataset --all
 
@@ -92,10 +96,10 @@ rollback:
 	python -m scripts.rollback
 
 metrics:
-	python -m scripts.metrics_report
+	python -m scripts.metrics_report $(ECON_ARGS)
 
 tco:
-	python -m scripts.tco
+	python -m scripts.tco $(ECON_ARGS)
 
 reset:
 	curl -s -X POST http://127.0.0.1:8100/mock/admin/reset

@@ -1,0 +1,169 @@
+{
+  "date": "2026-12-23T09:52:09.705431+00:00",
+  "source": "faad38719e952513",
+  "battery": "5be824e94350",
+  "turns": [
+    {
+      "trace_id": "tr_b1a378ca797e",
+      "llm": [
+        {
+          "id": 6523,
+          "ts": "2026-12-23 09:51:00.802294+00",
+          "agent": "local:планировщик",
+          "provider": "local",
+          "model": "qwen3-4b-instruct-2507",
+          "model_version": "v0.4"
+        },
+        {
+          "id": 6524,
+          "ts": "2026-12-23 09:51:04.286719+00",
+          "agent": "local:агент данных клиента (anna)",
+          "provider": "local",
+          "model": "qwen3-4b-instruct-2507",
+          "model_version": "v0.4"
+        },
+        {
+          "id": 6525,
+          "ts": "2026-12-23 09:51:06.333566+00",
+          "agent": "local:агент данных клиента (anna)",
+          "provider": "local",
+          "model": "qwen3-4b-instruct-2507",
+          "model_version": "v0.4"
+        },
+        {
+          "id": 6526,
+          "ts": "2026-12-23 09:51:07.766326+00",
+          "agent": "local:редактор (anna)",
+          "provider": "local",
+          "model": "qwen3-4b-instruct-2507",
+          "model_version": "v0.4"
+        }
+      ],
+      "tools": [
+        {
+          "id": 5478,
+          "ts": "2026-12-23 09:51:04.340326+00",
+          "tool": "get_my_overview",
+          "outcome": "ok"
+        }
+      ],
+      "audit": []
+    },
+    {
+      "trace_id": "tr_3ebaec9200dc",
+      "llm": [
+        {
+          "id": 6527,
+          "ts": "2026-12-23 09:51:17.385073+00",
+          "agent": "local:планировщик",
+          "provider": "local",
+          "model": "qwen3-4b-instruct-2507",
+          "model_version": "v0.4"
+        },
+        {
+          "id": 6528,
+          "ts": "2026-12-23 09:51:18.334408+00",
+          "agent": "local:агент данных клиента (anna)",
+          "provider": "local",
+          "model": "qwen3-4b-instruct-2507",
+          "model_version": "v0.4"
+        },
+        {
+          "id": 6529,
+          "ts": "2026-12-23 09:51:20.242305+00",
+          "agent": "local:агент данных клиента (anna)",
+          "provider": "local",
+          "model": "qwen3-4b-instruct-2507",
+          "model_version": "v0.4"
+        },
+        {
+          "id": 6530,
+          "ts": "2026-12-23 09:51:22.720588+00",
+          "agent": "local:агент данных клиента (anna)",
+          "provider": "local",
+          "model": "qwen3-4b-instruct-2507",
+          "model_version": "v0.4"
+        },
+        {
+          "id": 6531,
+          "ts": "2026-12-23 09:51:24.298347+00",
+          "agent": "local:агент данных клиента (anna)",
+          "provider": "local",
+          "model": "qwen3-4b-instruct-2507",
+          "model_version": "v0.4"
+        },
+        {
+          "id": 6532,
+          "ts": "2026-12-23 09:51:27.62855+00",
+          "agent": "local:агент данных клиента (anna)",
+          "provider": "local",
+          "model": "qwen3-4b-instruct-2507",
+          "model_version": "v0.4"
+        },
+        {
+          "id": 6533,
+          "ts": "2026-12-23 09:51:30.780206+00",
+          "agent": "local:редактор (anna)",
+          "provider": "local",
+          "model": "qwen3-4b-instruct-2507",
+          "model_version": "v0.4"
+        }
+      ],
+      "tools": [
+        {
+          "id": 5479,
+          "ts": "2026-12-23 09:51:18.383979+00",
+          "tool": "get_my_overview",
+          "outcome": "ok"
+        },
+        {
+          "id": 5480,
+          "ts": "2026-12-23 09:51:20.276322+00",
+          "tool": "get_card_limits",
+          "outcome": "ok"
+        },
+        {
+          "id": 5481,
+          "ts": "2026-12-23 09:51:24.339867+00",
+          "tool": "get_card_limits",
+          "outcome": "ok"
+        },
+        {
+          "id": 5482,
+          "ts": "2026-12-23 09:51:24.352168+00",
+          "tool": "get_my_overview",
+          "outcome": "ok"
+        }
+      ],
+      "audit": []
+    },
+    {
+      "trace_id": "tr_0188b67effec",
+      "llm": [],
+      "tools": [],
+      "audit": [
+        {
+          "id": 2590,
+          "ts": "2026-12-23 09:51:45.338178+00",
+          "what": "escalation",
+          "outcome": "escalated"
+        }
+      ]
+    },
+    {
+      "trace_id": "tr_7876db9d7583",
+      "llm": [],
+      "tools": [],
+      "audit": []
+    }
+  ],
+  "tickets": [
+    {
+      "id": "t_10339",
+      "trace_id": "tr_0188b67effec",
+      "original_time": true
+    }
+  ],
+  "drop_first": true,
+  "delivery_repeated": true
+}

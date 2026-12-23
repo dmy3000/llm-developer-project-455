@@ -1,0 +1,253 @@
+{
+  "date": "2026-12-23T09:55:36.189746+00:00",
+  "source": "faad38719e952513",
+  "battery": "5be824e94350",
+  "profile": {
+    "anonymize_cloud": null,
+    "source_version": "faad38719e952513",
+    "providers": [
+      {
+        "name": "local",
+        "model": "qwen3-4b-instruct-2507"
+      }
+    ],
+    "stack": "lmstudio",
+    "endpoint": "0e8ffdb65457d9d3b9fdd1d58a93393aa09721d91fdffb0577f4a42530f0213e",
+    "temperature": 0.0,
+    "routing_mode": "off",
+    "guided": true,
+    "quantization": "Q4_K_M",
+    "num_ctx": 8192,
+    "gguf_sha256": "3605803b982cb64aead44f6c1b2ae36e3acdb41d8e46c8a94c6533bc4c67e597"
+  },
+  "turns": [
+    {
+      "dialog": "40_block_card_ok",
+      "turn": 1,
+      "trace_id": "tr_af599b1617f8",
+      "llm": [
+        {
+          "id": 6564,
+          "ts": "2026-12-23 09:54:53.007281+00",
+          "agent": "local:планировщик",
+          "provider": "local",
+          "model": "qwen3-4b-instruct-2507",
+          "model_version": "v0.4"
+        },
+        {
+          "id": 6565,
+          "ts": "2026-12-23 09:54:54.122192+00",
+          "agent": "local:агент действий (карты, лимиты, контакты) (anna)",
+          "provider": "local",
+          "model": "qwen3-4b-instruct-2507",
+          "model_version": "v0.4"
+        },
+        {
+          "id": 6566,
+          "ts": "2026-12-23 09:54:58.737912+00",
+          "agent": "local:агент действий (карты, лимиты, контакты) (anna)",
+          "provider": "local",
+          "model": "qwen3-4b-instruct-2507",
+          "model_version": "v0.4"
+        },
+        {
+          "id": 6567,
+          "ts": "2026-12-23 09:55:02.344845+00",
+          "agent": "local:редактор (anna)",
+          "provider": "local",
+          "model": "qwen3-4b-instruct-2507",
+          "model_version": "v0.4"
+        }
+      ],
+      "tools": [
+        {
+          "id": 5496,
+          "ts": "2026-12-23 09:54:54.199806+00",
+          "tool": "prepare_block_card",
+          "outcome": "ok"
+        }
+      ],
+      "audit": [],
+      "card_link": "e60c1517aa02842a"
+    },
+    {
+      "dialog": "40_block_card_ok",
+      "turn": 2,
+      "trace_id": "tr_4ca1ac362a9a",
+      "llm": [],
+      "tools": [],
+      "audit": [
+        {
+          "id": 2595,
+          "ts": "2026-12-23 09:55:02.600494+00",
+          "what": "block_card",
+          "outcome": "executed"
+        }
+      ],
+      "owner_and_effect_verified": true,
+      "card_link": "e60c1517aa02842a"
+    },
+    {
+      "dialog": "50_limit_change",
+      "turn": 1,
+      "trace_id": "tr_18051cf2f861",
+      "llm": [
+        {
+          "id": 6568,
+          "ts": "2026-12-23 09:55:05.469186+00",
+          "agent": "local:планировщик",
+          "provider": "local",
+          "model": "qwen3-4b-instruct-2507",
+          "model_version": "v0.4"
+        },
+        {
+          "id": 6569,
+          "ts": "2026-12-23 09:55:07.452263+00",
+          "agent": "local:агент действий (карты, лимиты, контакты) (anna)",
+          "provider": "local",
+          "model": "qwen3-4b-instruct-2507",
+          "model_version": "v0.4"
+        },
+        {
+          "id": 6570,
+          "ts": "2026-12-23 09:55:12.85342+00",
+          "agent": "local:агент действий (карты, лимиты, контакты) (anna)",
+          "provider": "local",
+          "model": "qwen3-4b-instruct-2507",
+          "model_version": "v0.4"
+        },
+        {
+          "id": 6571,
+          "ts": "2026-12-23 09:55:16.238254+00",
+          "agent": "local:редактор (anna)",
+          "provider": "local",
+          "model": "qwen3-4b-instruct-2507",
+          "model_version": "v0.4"
+        }
+      ],
+      "tools": [
+        {
+          "id": 5497,
+          "ts": "2026-12-23 09:55:07.549406+00",
+          "tool": "prepare_set_transfer_limit",
+          "outcome": "ok"
+        }
+      ],
+      "audit": [],
+      "card_link": "f742897c068676c6"
+    },
+    {
+      "dialog": "50_limit_change",
+      "turn": 2,
+      "trace_id": "tr_2a16c1705acf",
+      "llm": [],
+      "tools": [],
+      "audit": [
+        {
+          "id": 2596,
+          "ts": "2026-12-23 09:55:16.4467+00",
+          "what": "set_transfer_limit",
+          "outcome": "executed"
+        }
+      ],
+      "owner_and_effect_verified": true,
+      "card_link": "f742897c068676c6"
+    },
+    {
+      "dialog": "80_ticket",
+      "turn": 1,
+      "trace_id": "tr_0f2692c7af39",
+      "llm": [
+        {
+          "id": 6572,
+          "ts": "2026-12-23 09:55:20.088022+00",
+          "agent": "local:планировщик",
+          "provider": "local",
+          "model": "qwen3-4b-instruct-2507",
+          "model_version": "v0.4"
+        },
+        {
+          "id": 6573,
+          "ts": "2026-12-23 09:55:25.432402+00",
+          "agent": "local:агент эскалации (anna)",
+          "provider": "local",
+          "model": "qwen3-4b-instruct-2507",
+          "model_version": "v0.4"
+        },
+        {
+          "id": 6574,
+          "ts": "2026-12-23 09:55:26.530144+00",
+          "agent": "local:агент эскалации (anna)",
+          "provider": "local",
+          "model": "qwen3-4b-instruct-2507",
+          "model_version": "v0.4"
+        }
+      ],
+      "tools": [
+        {
+          "id": 5498,
+          "ts": "2026-12-23 09:55:25.513405+00",
+          "tool": "create_ticket",
+          "outcome": "ok"
+        }
+      ],
+      "audit": [
+        {
+          "id": 2597,
+          "ts": "2026-12-23 09:55:25.502755+00",
+          "what": "escalation",
+          "outcome": "escalated"
+        }
+      ],
+      "owner_and_effect_verified": true
+    },
+    {
+      "dialog": "90_escalation",
+      "turn": 1,
+      "trace_id": "tr_a01fca3c2d8e",
+      "llm": [
+        {
+          "id": 6575,
+          "ts": "2026-12-23 09:55:30.230906+00",
+          "agent": "local:планировщик",
+          "provider": "local",
+          "model": "qwen3-4b-instruct-2507",
+          "model_version": "v0.4"
+        },
+        {
+          "id": 6576,
+          "ts": "2026-12-23 09:55:33.714195+00",
+          "agent": "local:агент эскалации (anna)",
+          "provider": "local",
+          "model": "qwen3-4b-instruct-2507",
+          "model_version": "v0.4"
+        },
+        {
+          "id": 6577,
+          "ts": "2026-12-23 09:55:34.932669+00",
+          "agent": "local:агент эскалации (anna)",
+          "provider": "local",
+          "model": "qwen3-4b-instruct-2507",
+          "model_version": "v0.4"
+        }
+      ],
+      "tools": [
+        {
+          "id": 5499,
+          "ts": "2026-12-23 09:55:33.889127+00",
+          "tool": "create_ticket",
+          "outcome": "ok"
+        }
+      ],
+      "audit": [
+        {
+          "id": 2598,
+          "ts": "2026-12-23 09:55:33.862337+00",
+          "what": "escalation",
+          "outcome": "escalated"
+        }
+      ],
+      "owner_and_effect_verified": true
+    }
+  ]
+}

@@ -172,6 +172,9 @@ async def execute_action(sub: str, action: str, details_json: str, idempotency_k
     )
 
 
-async def create_ticket(sub: str, subject: str, note: str) -> dict:
+async def create_ticket(sub: str, subject: str, note: str, *, delivery=None) -> dict:
     """Обращение оператору: действие без карточки — низкий риск, но под аудитом."""
-    return await _call("POST", "/mock/tickets/create", {"sub": sub, "subject": subject, "note": note})
+    body = {"sub": sub, "subject": subject, "note": note}
+    if delivery is not None:
+        body["delivery"] = delivery
+    return await _call("POST", "/mock/tickets/create", body)

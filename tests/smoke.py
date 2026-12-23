@@ -143,6 +143,8 @@ async def group_1_backend() -> None:
     from core.mcpclient import _client_factory  # noqa: F401 — клиентский стек готов
 
     async with _client() as c:
+        if owner := db.run_owner.get():
+            c.headers["x-eval-owner"] = owner
         r = await c.get(f"{config.BACKEND_URL}/api/health")
         check("1", "backend_health", r.status_code == 200)
 
@@ -572,6 +574,8 @@ async def group_6_providers() -> None:
 
     # trace_id доходит до SSE-событий (им его несёт ход)
     async with _client() as c:
+        if owner := db.run_owner.get():
+            c.headers["x-eval-owner"] = owner
         r = await c.post(f"{config.BACKEND_URL}/api/session", json={"user": "anna"})
         session_id = r.json()["session_id"]
         events = []
@@ -777,22 +781,34 @@ async def group_11_degrade() -> None:
 async def group_12_economics() -> None:
     """Экономика: tco на фиксированных входах сходится с ручным расчётом."""
     import subprocess
-    import sys as _sys
+    import os
+    import re
 
+    env = dict(os.environ, LLM_CLOUD_PRICE_IN_RUB_PER_1M="60",
+               LLM_CLOUD_PRICE_OUT_RUB_PER_1M="180", LLM_LOCAL_RUB_PER_1M="2")
     out = subprocess.run(  # noqa: ASYNC221 — группа идёт последней, цикл ничего не ждёт
-        [_sys.executable, "-m", "scripts.tco", "--hardware-cost", "120000",
+        [sys.executable, "-m", "scripts.tco", "--hardware-cost", "120000",
          "--power-w", "400", "--kwh-price", "5", "--amort-years", "4",
          "--dialogs-per-month", "40000", "--tokens-per-call", "1000",
          "--calls-per-dialog", "4"],
-        capture_output=True, text=True, cwd=config.ROOT, check=False,
+        capture_output=True, text=True, cwd=config.ROOT, check=False, env=env, timeout=30,
     )
-    body = out.stdout
-    # ручной расчёт: fixed = 120000/48 + 400/1000*720*5 = 2500 + 1440 = 3940
-    # облако: 40000*4000/1e6*84 = 13440; локаль: 3940 + 40000*4000/1e6*2 = 4260
-    check("12", "tco_runs", out.returncode == 0 and "break-even" in body,
-          out.stderr.strip().splitlines()[-1] if out.stderr.strip() else "")
-    check("12", "tco_fixed_monthly", "3940" in body, "фиксированные 3940 ₽/мес")
-    check("12", "tco_local_total", "4260" in body, "локаль 4260 ₽/мес")
+    lines = out.stdout.splitlines()
+    table = [[cell.strip() for cell in line.strip("|").split("|")]
+             for line in lines if line.startswith("|") and line.endswith("|")]
+    # Не принимаем числа из соседних колонок, постороннего текста или второй таблицы.
+    valid = (len(table) == 5 and all(len(row) == 5 for row in table)
+             and table[0] == ["Конфигурация", "Фиксированные, ₽", "Переменные, ₽", "Итого, ₽", "₽ за диалог"]
+             and [row[0] for row in table[2:]] == ["Облако", "Локаль", "Гибрид"])
+    # 3940 / (4000 × (84 − 2) / 10⁶) = 12012,19512195…
+    points = [line for line in lines if line.startswith("break-even")]
+    point_ok = len(points) == 1 and re.findall(r"\d+(?:[.,]\d+)?", points[0]) == ["12012.195122", "12013"]
+    totals_ok = (valid and table[2][1:4] == ["0", "13440", "13440"]
+                 and table[3][2] == "320" and table[4][1:4] == ["3152", "2944", "6096"])
+    check("12", "tco_runs", out.returncode == 0 and totals_ok and point_ok,
+          "Контроль таблицы и break-even")
+    check("12", "tco_fixed_monthly", valid and table[3][1] == "3940", "фиксированные 3940 ₽/мес")
+    check("12", "tco_local_total", valid and table[3][3] == "4260", "локаль 4260 ₽/мес")
 
 
 async def group_13_dataset() -> None:
@@ -942,9 +958,13 @@ def verify_ids(wanted, results):
     if "10" in wanted:
         expected.update(("10/router_action", "10/router_kb", "10/router_read",
                          "10/pii_no_leaks", "10/pii_keeps_text"))
+    if "11" in wanted:
+        expected.update("11/" + name for name in (
+            "degrade_none", "notice_none", "notice_local_only_complex",
+            "notice_ok_silent", "none_notice"))
+    expected.update("12/" + name for name in ("tco_runs", "tco_fixed_monthly", "tco_local_total"))
     expected = Counter({k: n for k, n in expected.items() if k.split("/")[0] in wanted})
-    actual = Counter(f"{g}/{name}" for g, name, *_ in results if g in set("0123456789") | {"13"}
-                     or g == "10")
+    actual = Counter(f"{g}/{name}" for g, name, *_ in results)
     if expected != actual:
         print(f"Пропущены {dict(expected - actual)}, лишние {dict(actual - expected)}")
         return False

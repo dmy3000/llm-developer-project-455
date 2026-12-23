@@ -41,6 +41,15 @@ def git_dirty() -> bool:
                 or git("diff", "--cached", "--name-only"))
 
 
+def require_hybrid_quality(metrics):
+    """Более строгий допуск выпуска без изменения исторических порогов гейта."""
+    if (metrics.get("outcome_count") != "10/10" or metrics.get("outcome_pass") != 1
+            or metrics.get("routing_total") != 10 or metrics.get("routing_hits") != 10
+            or metrics.get("routing_accuracy") != 1 or metrics.get("routing_errors") != []
+            or metrics.get("incomplete_usage") != 0):
+        raise ValueError("Для выпуска гибрида нужны 10/10 исходов, 10/10 маршрутов и полный учёт токенов")
+
+
 def run_is_green_and_current() -> tuple[bool, str]:
     """Допуск только по полному прогону. Ошибка чтения тоже запрещает выпуск."""
     try:
@@ -52,6 +61,11 @@ def run_is_green_and_current() -> tuple[bool, str]:
         result = check_thresholds(folder, expected_run_id=manifest.get("run_id"))
         if result["verdict"] != "pass":
             return False, "Гейт отклонил прогон — проверьте make gate\n" + "\n".join(result["lines"])
+        if manifest["profile"]["routing_mode"] != "off":
+            try:
+                require_hybrid_quality(result["metrics"])
+            except ValueError as exc:
+                return False, str(exc)
         if RUNS_LAST.resolve(strict=True) != folder:
             return False, "Сменился runs/last — проверьте новый прогон"
         return True, f"Гейт пройден, outcome_pass={result['metrics']['outcome_pass']}"
@@ -123,9 +137,16 @@ def release_record(args, data, manifest):
         if manifest["profile"].get("gguf_sha256") != digest:
             raise ValueError("Файл GGUF не соответствует прогону")
         model = dict(file=path.name, path=str(path), sha256=digest, bytes=path.stat().st_size)
-        if key in data["models"] and data["models"][key] != model:
-            raise ValueError("Модель с таким alias уже выпущена с другим файлом")
-        data["models"][key] = model
+        previous = data["models"].get(key)
+        if previous is not None:
+            if any(previous[k] != model[k] for k in ("sha256", "bytes", "file")):
+                raise ValueError("Модель с таким alias уже выпущена с другим файлом")
+            # Сохраняем идентичную запись для отката по старому тегу.
+            from scripts.release_identity import model_path
+            if Path(model_path(previous)).resolve(strict=True) != path:
+                raise ValueError("Сервер и реестр используют разные пути GGUF")
+        else:
+            data["models"][key] = model
         stack = actual["stack"]
         record["launch"] = dict(cmd="llama-server" if stack == "llama.cpp" else stack,
                                 stack=stack, args=shlex.split(args.launch_args),

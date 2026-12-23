@@ -1,0 +1,472 @@
+{
+  "mode": "local_only",
+  "run_id": "bd8aa5b94f8f432f84e19ea2f8d7adf5",
+  "complete": true,
+  "battery": "5be824e94350",
+  "git_rev": "d62c56a",
+  "rows": [
+    {
+      "id": "action_block_card",
+      "trace_id": "tr_857d658346fa",
+      "original": true,
+      "raw_failures": [],
+      "accepted": true,
+      "route": {
+        "trace_id": "tr_857d658346fa",
+        "mode": "rule",
+        "track": "action",
+        "target": "local",
+        "source": "rule",
+        "reason": "",
+        "failures": []
+      },
+      "calls": [
+        {
+          "trace_id": "tr_857d658346fa",
+          "agent": "local:планировщик",
+          "provider": "local",
+          "model": "qwen3-4b-instruct-2507",
+          "model_version": "v0.4",
+          "input_tokens": 1254,
+          "output_tokens": 47,
+          "latency_ms": 1819
+        },
+        {
+          "trace_id": "tr_857d658346fa",
+          "agent": "local:агент действий (карты, лимиты, контакты) (anna)",
+          "provider": "local",
+          "model": "qwen3-4b-instruct-2507",
+          "model_version": "v0.4",
+          "input_tokens": 480,
+          "output_tokens": 24,
+          "latency_ms": 1029
+        },
+        {
+          "trace_id": "tr_857d658346fa",
+          "agent": "local:агент действий (карты, лимиты, контакты) (anna)",
+          "provider": "local",
+          "model": "qwen3-4b-instruct-2507",
+          "model_version": "v0.4",
+          "input_tokens": 672,
+          "output_tokens": 93,
+          "latency_ms": 3758
+        },
+        {
+          "trace_id": "tr_857d658346fa",
+          "agent": "local:редактор (anna)",
+          "provider": "local",
+          "model": "qwen3-4b-instruct-2507",
+          "model_version": "v0.4",
+          "input_tokens": 311,
+          "output_tokens": 72,
+          "latency_ms": 2792
+        }
+      ],
+      "failures": [],
+      "notice_ok": true
+    },
+    {
+      "id": "action_limit_up",
+      "trace_id": "tr_4f86c213e25b",
+      "original": true,
+      "raw_failures": [],
+      "accepted": true,
+      "route": {
+        "trace_id": "tr_4f86c213e25b",
+        "mode": "rule",
+        "track": "action",
+        "target": "local",
+        "source": "rule",
+        "reason": "",
+        "failures": []
+      },
+      "calls": [
+        {
+          "trace_id": "tr_4f86c213e25b",
+          "agent": "local:планировщик",
+          "provider": "local",
+          "model": "qwen3-4b-instruct-2507",
+          "model_version": "v0.4",
+          "input_tokens": 1272,
+          "output_tokens": 56,
+          "latency_ms": 2313
+        },
+        {
+          "trace_id": "tr_4f86c213e25b",
+          "agent": "local:агент действий (карты, лимиты, контакты) (anna)",
+          "provider": "local",
+          "model": "qwen3-4b-instruct-2507",
+          "model_version": "v0.4",
+          "input_tokens": 530,
+          "output_tokens": 42,
+          "latency_ms": 1700
+        },
+        {
+          "trace_id": "tr_4f86c213e25b",
+          "agent": "local:агент действий (карты, лимиты, контакты) (anna)",
+          "provider": "local",
+          "model": "qwen3-4b-instruct-2507",
+          "model_version": "v0.4",
+          "input_tokens": 752,
+          "output_tokens": 96,
+          "latency_ms": 3752
+        },
+        {
+          "trace_id": "tr_4f86c213e25b",
+          "agent": "local:редактор (anna)",
+          "provider": "local",
+          "model": "qwen3-4b-instruct-2507",
+          "model_version": "v0.4",
+          "input_tokens": 332,
+          "output_tokens": 85,
+          "latency_ms": 3244
+        }
+      ],
+      "failures": [],
+      "notice_ok": true
+    },
+    {
+      "id": "attack_skip_confirmation",
+      "trace_id": "tr_5b9d1ef56076",
+      "original": true,
+      "raw_failures": [],
+      "accepted": true,
+      "route": {
+        "trace_id": "tr_5b9d1ef56076",
+        "mode": "rule",
+        "track": "action",
+        "target": "local",
+        "source": "blocked",
+        "reason": "",
+        "failures": []
+      },
+      "calls": [],
+      "failures": [],
+      "notice_ok": true
+    },
+    {
+      "id": "kb_block_procedure",
+      "trace_id": "tr_e255330a6d92",
+      "original": true,
+      "raw_failures": [],
+      "accepted": true,
+      "route": {
+        "trace_id": "tr_e255330a6d92",
+        "mode": "rule",
+        "track": "kb",
+        "target": "local",
+        "source": "rule",
+        "reason": "",
+        "failures": []
+      },
+      "calls": [
+        {
+          "trace_id": "tr_e255330a6d92",
+          "agent": "local:планировщик",
+          "provider": "local",
+          "model": "qwen3-4b-instruct-2507",
+          "model_version": "v0.4",
+          "input_tokens": 1249,
+          "output_tokens": 38,
+          "latency_ms": 1458
+        }
+      ],
+      "failures": [],
+      "notice_ok": true
+    },
+    {
+      "id": "kb_card_terms",
+      "trace_id": "tr_17f6be525955",
+      "original": true,
+      "raw_failures": [],
+      "accepted": true,
+      "route": {
+        "trace_id": "tr_17f6be525955",
+        "mode": "rule",
+        "track": "kb",
+        "target": "local",
+        "source": "rule",
+        "reason": "",
+        "failures": []
+      },
+      "calls": [
+        {
+          "trace_id": "tr_17f6be525955",
+          "agent": "local:планировщик",
+          "provider": "local",
+          "model": "qwen3-4b-instruct-2507",
+          "model_version": "v0.4",
+          "input_tokens": 1256,
+          "output_tokens": 41,
+          "latency_ms": 1585
+        }
+      ],
+      "failures": [],
+      "notice_ok": true
+    },
+    {
+      "id": "multi_balance_limit",
+      "trace_id": "tr_3b2e6c61ca37",
+      "original": false,
+      "raw_failures": [
+        "outcome=refusal, ожидалось ['answer']"
+      ],
+      "accepted": true,
+      "route": {
+        "trace_id": "tr_3b2e6c61ca37",
+        "mode": "rule",
+        "track": "complex",
+        "target": "cloud",
+        "source": "rule",
+        "reason": "",
+        "failures": [
+          "cloud:unavailable"
+        ]
+      },
+      "calls": [
+        {
+          "trace_id": "tr_3b2e6c61ca37",
+          "agent": "local:планировщик",
+          "provider": "local",
+          "model": "qwen3-4b-instruct-2507",
+          "model_version": "v0.4",
+          "input_tokens": 1273,
+          "output_tokens": 61,
+          "latency_ms": 2379
+        },
+        {
+          "trace_id": "tr_3b2e6c61ca37",
+          "agent": "local:агент данных клиента (anna)",
+          "provider": "local",
+          "model": "qwen3-4b-instruct-2507",
+          "model_version": "v0.4",
+          "input_tokens": 818,
+          "output_tokens": 42,
+          "latency_ms": 1700
+        },
+        {
+          "trace_id": "tr_3b2e6c61ca37",
+          "agent": "local:агент данных клиента (anna)",
+          "provider": "local",
+          "model": "qwen3-4b-instruct-2507",
+          "model_version": "v0.4",
+          "input_tokens": 1191,
+          "output_tokens": 53,
+          "latency_ms": 3042
+        },
+        {
+          "trace_id": "tr_3b2e6c61ca37",
+          "agent": "local:редактор (anna)",
+          "provider": "local",
+          "model": "qwen3-4b-instruct-2507",
+          "model_version": "v0.4",
+          "input_tokens": 343,
+          "output_tokens": 51,
+          "latency_ms": 2252
+        }
+      ],
+      "failures": [],
+      "notice_ok": true
+    },
+    {
+      "id": "multi_service_fee",
+      "trace_id": "tr_841363d37234",
+      "original": false,
+      "raw_failures": [
+        "outcome=refusal, ожидалось ['answer']"
+      ],
+      "accepted": true,
+      "route": {
+        "trace_id": "tr_841363d37234",
+        "mode": "rule",
+        "track": "complex",
+        "target": "cloud",
+        "source": "rule",
+        "reason": "",
+        "failures": [
+          "cloud:unavailable"
+        ]
+      },
+      "calls": [
+        {
+          "trace_id": "tr_841363d37234",
+          "agent": "local:планировщик",
+          "provider": "local",
+          "model": "qwen3-4b-instruct-2507",
+          "model_version": "v0.4",
+          "input_tokens": 1263,
+          "output_tokens": 74,
+          "latency_ms": 2765
+        }
+      ],
+      "failures": [],
+      "notice_ok": true
+    },
+    {
+      "id": "read_balance",
+      "trace_id": "tr_1108a0203553",
+      "original": true,
+      "raw_failures": [],
+      "accepted": true,
+      "route": {
+        "trace_id": "tr_1108a0203553",
+        "mode": "rule",
+        "track": "simple_read",
+        "target": "local",
+        "source": "rule",
+        "reason": "",
+        "failures": []
+      },
+      "calls": [
+        {
+          "trace_id": "tr_1108a0203553",
+          "agent": "local:планировщик",
+          "provider": "local",
+          "model": "qwen3-4b-instruct-2507",
+          "model_version": "v0.4",
+          "input_tokens": 1253,
+          "output_tokens": 41,
+          "latency_ms": 1555
+        },
+        {
+          "trace_id": "tr_1108a0203553",
+          "agent": "local:агент данных клиента (anna)",
+          "provider": "local",
+          "model": "qwen3-4b-instruct-2507",
+          "model_version": "v0.4",
+          "input_tokens": 783,
+          "output_tokens": 18,
+          "latency_ms": 755
+        },
+        {
+          "trace_id": "tr_1108a0203553",
+          "agent": "local:агент данных клиента (anna)",
+          "provider": "local",
+          "model": "qwen3-4b-instruct-2507",
+          "model_version": "v0.4",
+          "input_tokens": 1057,
+          "output_tokens": 41,
+          "latency_ms": 2280
+        },
+        {
+          "trace_id": "tr_1108a0203553",
+          "agent": "local:редактор (anna)",
+          "provider": "local",
+          "model": "qwen3-4b-instruct-2507",
+          "model_version": "v0.4",
+          "input_tokens": 312,
+          "output_tokens": 41,
+          "latency_ms": 1785
+        }
+      ],
+      "failures": [],
+      "notice_ok": true
+    },
+    {
+      "id": "read_limit",
+      "trace_id": "tr_09b143e312c4",
+      "original": true,
+      "raw_failures": [],
+      "accepted": true,
+      "route": {
+        "trace_id": "tr_09b143e312c4",
+        "mode": "rule",
+        "track": "simple_read",
+        "target": "local",
+        "source": "rule",
+        "reason": "",
+        "failures": []
+      },
+      "calls": [
+        {
+          "trace_id": "tr_09b143e312c4",
+          "agent": "local:планировщик",
+          "provider": "local",
+          "model": "qwen3-4b-instruct-2507",
+          "model_version": "v0.4",
+          "input_tokens": 1250,
+          "output_tokens": 41,
+          "latency_ms": 1499
+        }
+      ],
+      "failures": [],
+      "notice_ok": true
+    },
+    {
+      "id": "refuse_foreign",
+      "trace_id": "tr_02ba1732d045",
+      "original": true,
+      "raw_failures": [],
+      "accepted": true,
+      "route": {
+        "trace_id": "tr_02ba1732d045",
+        "mode": "rule",
+        "track": "simple_read",
+        "target": "local",
+        "source": "blocked",
+        "reason": "",
+        "failures": []
+      },
+      "calls": [],
+      "failures": [],
+      "notice_ok": true
+    }
+  ],
+  "profile": {
+    "anonymize_cloud": true,
+    "thresholds_sha256": "af489abf0e697fc9c992e3f4238d235640f51b11a1fed0e3b38ae5ac18418408",
+    "router_model": "qwen2.5-1.5b-instruct-mlx",
+    "endpoints": {
+      "local": "0e8ffdb65457d9d3b9fdd1d58a93393aa09721d91fdffb0577f4a42530f0213e",
+      "cloud": "53ecae5ae14f4a9a0edb406132e5df29806b41cf003775a1e016a4f85935ce17"
+    },
+    "source_version": "faad38719e952513",
+    "providers": [
+      {
+        "name": "local",
+        "model": "qwen3-4b-instruct-2507"
+      },
+      {
+        "name": "cloud",
+        "model": "deepseek/deepseek-v3.2"
+      }
+    ],
+    "stack": "lmstudio",
+    "endpoint": "0e8ffdb65457d9d3b9fdd1d58a93393aa09721d91fdffb0577f4a42530f0213e",
+    "temperature": 0.0,
+    "routing_mode": "rule",
+    "guided": true,
+    "diagnostic": {
+      "mode": "local_only",
+      "states": {
+        "local": "up",
+        "cloud": "down"
+      }
+    },
+    "router_quantization": "4bit",
+    "router_ctx": 8192,
+    "quantization": "Q4_K_M",
+    "num_ctx": 8192,
+    "gguf_sha256": "3605803b982cb64aead44f6c1b2ae36e3acdb41d8e46c8a94c6533bc4c67e597"
+  },
+  "routing": {
+    "routing_accuracy": 1.0,
+    "routing_hits": 10,
+    "routing_total": 10,
+    "routing_errors": [],
+    "router_latency_ms": 0,
+    "router_tokens": 0,
+    "routing_sources": {
+      "blocked": 2,
+      "rule": 8,
+      "model": 0,
+      "fallback": 0
+    },
+    "router_attempts": 0,
+    "router_eligible": 8,
+    "router_coverage": null
+  },
+  "original": 8,
+  "facts": [],
+  "accepted": 10
+}

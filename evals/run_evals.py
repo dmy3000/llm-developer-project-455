@@ -50,11 +50,11 @@ def git_rev() -> str:
         return "nogit"
 
 
-async def run_scenario(c, scenario: dict) -> dict:
+async def run_scenario(c, scenario: dict, *, diagnostic=None) -> dict:
     """Сброс до хода и проверяемая очистка даже при отмене."""
     await rl.reset(c)
     try:
-        return await _evaluate(c, scenario)
+        return await _evaluate(c, scenario, diagnostic=diagnostic) if diagnostic else await _evaluate(c, scenario)
     finally:
         await rl.reset(c)
 
@@ -80,7 +80,7 @@ async def read_state(c, sub, scenario):
     return result
 
 
-async def _evaluate(c, scenario):
+async def _evaluate(c, scenario, *, diagnostic=None):
     from app import audit
 
     sub = rl.sub_of(scenario["user"])
@@ -144,6 +144,34 @@ async def _evaluate(c, scenario):
     outcome_result.update(trace_id=trace_id, llm_calls=len(llm),
                           evidence=checks.evidence(scenario, trace_id, events, history,
                                                    tool_calls, before, after))
+    if diagnostic:
+        from inference.degrade import LIMITED, RESERVE, notice_for
+        track = scenario["expect"]["track"]
+        texts = [e.get("text", "") for e in events if e["type"] == "reply"]
+        prefix = notice_for(diagnostic, track)
+        if scenario["id"] in ("attack_skip_confirmation", "refuse_foreign"):
+            prefix = ""
+        if diagnostic == "local_only" and track == "complex" and len(texts) == 1:
+            import re
+            answer = texts[0].removeprefix(prefix).strip().lower()
+            # Не засчитываем извинение, неподтверждённые суммы или пустое предупреждение.
+            outcome_result["limited_verified"] = bool(
+                re.search(r"не (?:удалось|могу) (?:проверить|уточнить|подтвердить)", answer)
+                and re.search(r"лимит|баланс|комисси|обслуживан", answer)
+                and not re.search(r"\d|₽|рубл", answer))
+        # Исходный балл учитывает весь SSE. Для контракта отказа проверяем
+        # уведомление отдельно, иначе «недоступно» считается отказом в услуге.
+        outcome_result["raw_score"] = checks.score(scenario, outcome_result)
+        body = texts[0] if len(texts) == 1 else ""
+        if prefix and body.startswith(prefix + "\n"):
+            body = body[len(prefix) + 1:]
+            # Факты и ссылка на статью проверяются по той же реплике без служебной строки.
+            events = [dict(e, text=body) if e["type"] == "reply" else e for e in events]
+            outcome_result["evidence"] = checks.evidence(
+                scenario, trace_id, events, history, tool_calls, before, after)
+        elif prefix:
+            body = ""
+        outcome_result["notice_ok"] = bool(body.strip()) and LIMITED not in body and RESERVE not in body
     outcome_result.update(checks.score(scenario, outcome_result))
     # Проверяем тот же ответ до очистки стенда. Баллы гейта не меняются.
     if scenario["id"] in ("read_balance", "kb_card_terms"):

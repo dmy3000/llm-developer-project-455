@@ -87,7 +87,8 @@ def _cents(m):
     return -cents if m["minus"] else cents
 
 
-def _balance(text, multi):
+def _balance(text, multi, *, values=None):
+    values = _VALUES if values is None else values
     # Отдельные утверждения проверяем даже при наличии правильного итога.
     seen = set()
     roles = {"main", "limit"} if multi else {"main", "deposit", "total"}
@@ -116,16 +117,24 @@ def _balance(text, multi):
         ):
             labels = ["total"]
         if not labels and not multi:
-            labels = [next((k for k in roles if _VALUES[k] == a), None) for a in amounts]
+            labels = [next((k for k in roles if values[k] == a), None) for a in amounts]
         if len(labels) == 1 and len(set(amounts)) == 1:
             amounts = amounts[:1]
         if len(labels) != len(amounts):
             return False
         for label, amount in zip(labels, amounts):
-            if label not in roles or _VALUES[label] != amount:
+            if label not in roles or values[label] != amount:
                 return False
             seen.add(label)
     return roles <= seen if multi else "total" in seen or {"main", "deposit"} <= seen
+
+
+def hybrid_amounts(text, accounts, limits):
+    from decimal import Decimal
+    main, = [a["balance"] for a in accounts if a["kind"] == "расчётный"]
+    limit, = [l["monthly_limit"] for l in limits if str(l["mask"]) == "4417"]
+    values = {"main": Decimal(str(main)) * 100, "limit": Decimal(str(limit)) * 100}
+    return _balance(text.casefold().replace("ё", "е"), True, values=values)
 
 
 def reply_checks(name, text):

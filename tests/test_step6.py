@@ -185,9 +185,15 @@ def test_git_errors(repo, action, monkeypatch):
     assert not json.loads(release.VERSIONS_FILE.read_bytes())["current"]
 
 
-@pytest.mark.parametrize("wrong", ["file", "missing", "alias", "stack", "none"])
+@pytest.mark.parametrize("wrong", ["file", "missing", "alias", "stack", "none", "moved", "moved_bad"])
 def test_verify(repo, monkeypatch, wrong):
     release.publish(repo())
+    if wrong.startswith("moved"):
+        weights = release.RUNS_LAST.parent / "test.gguf"
+        moved = weights.rename(weights.parent.parent / "other.gguf")
+        if wrong == "moved_bad":
+            moved.write_bytes(b"wrong file")
+        monkeypatch.setenv("LLM_LOCAL_MODEL_PATH", str(moved))
     if wrong == "file":
         (release.RUNS_LAST.parent / "test.gguf").write_bytes(b"replacement")
     if wrong == "missing":
@@ -204,13 +210,13 @@ def test_verify(repo, monkeypatch, wrong):
             dict(id=i, state="loaded", compatibility_type="gguf", quantization="Q4_K_M",
                  loaded_context_length=8192) for i in ids]}))
     monkeypatch.setattr(sys, "argv", ["check_version"])
-    if wrong == "none":
+    if wrong in ("none", "moved"):
         check_version.main()
         profile = json.loads((release.RUNS_LAST / "manifest.json").read_bytes())["profile"]
         async_battery.assert_awaited_once_with(
             expected=({"name": "local", "model": "test"}, "v0.2"), expected_profile=profile)
     else:
-        failure = {"file": "sha256_matches", "alias": "server_serves_model",
+        failure = {"file": "sha256_matches", "moved_bad": "sha256_matches", "alias": "server_serves_model",
                    "missing": "model_file_exists", "stack": "release_identity"}
         with pytest.raises(SystemExit, match=failure[wrong]):
             check_version.main()

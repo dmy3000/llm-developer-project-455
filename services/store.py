@@ -253,7 +253,34 @@ def commission_rules(product: str | None = None) -> list[dict]:
 
 # ── Обращения ────────────────────────────────────────────────────────────
 
-def create_ticket(sub: str, subject: str, note: str) -> dict:
+def delivered_ticket(sub, key):
+    return db.fetchone(
+        "select id, delivery from tickets where sub=%s and delivery->>'key'=%s",
+        (sub, key),
+    )
+
+
+def create_ticket(sub: str, subject: str, note: str, *, delivery=None) -> dict:
+    if delivery is not None:
+        from psycopg.types.json import Jsonb
+        if not isinstance(delivery, dict) or set(delivery) != {
+            "key", "digest", "trace", "session", "automatic"
+        } or not all(isinstance(delivery[k], str) and 0 < len(delivery[k]) <= 128
+                     for k in ("key", "digest", "trace", "session")) or type(delivery["automatic"]) is not bool:
+            raise ValueError("Некорректная доставка")
+        # Конфликт номера из импорта и повтор доставки различаются чтением по ключу.
+        while True:
+            row = db.fetchone(
+                "insert into tickets(id, sub, subject, note, delivery) "
+                "values ('t_' || nextval('ticket_number_seq'), %s, %s, %s, %s) "
+                "on conflict do nothing returning id, delivery",
+                (sub, subject, note, Jsonb(delivery)),
+            ) or delivered_ticket(sub, delivery["key"])
+            if row:
+                if row["delivery"]["digest"] != delivery["digest"]:
+                    return {"error": "conflict"}
+                return {"ticket_id": row["id"], "status": "open"}
+
     # Занятый при импорте номер пропускаем. При неизвестном исходе вставки
     # повторять её нельзя — ошибка соединения должна дойти до вызывающего кода.
     while True:

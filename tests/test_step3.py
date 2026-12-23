@@ -14,6 +14,8 @@ from evals import gate, runnerlib as rl, run_evals as ev
 
 
 def simulate(monkeypatch, name, text, calls=(), log=(), model=True, extra=(), *, reply_extra=None):
+    # Имитация шага 3 выдаёт события до появления решения маршрутизатора.
+    monkeypatch.setenv("ROUTING_MODE", "off")
     scenario, = ev.load_scenarios([name])
     c = SimpleNamespace(post=AsyncMock(return_value=SimpleNamespace(
         json=lambda: {"session_id": "test"})))

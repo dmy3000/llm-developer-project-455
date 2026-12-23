@@ -108,7 +108,8 @@ async def measure_request(client: AsyncOpenAI, model: str, messages: list[dict])
     out_tokens = usage_tokens or chunks
     if out_tokens == 0 or ttft_s is None:
         return {"ttft_s": ttft_s, "tok_s": None, "out_tokens": out_tokens}
-    return {"ttft_s": ttft_s, "tok_s": out_tokens / (t_end - t0), "out_tokens": out_tokens}
+    return {"ttft_s": ttft_s, "tok_s": out_tokens / (t_end - t0), "out_tokens": out_tokens,
+            "usage_confirmed": type(usage_tokens) is int and usage_tokens > 0}
 
 
 def _num_gb(value) -> float | None:

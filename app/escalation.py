@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import hashlib
+import json
 import re
 from dataclasses import dataclass
 
@@ -45,9 +47,34 @@ def _parse(data) -> Result:
     return Result("unknown")
 
 
-async def request(session, args: dict, card=None) -> Result:
+def delivery_for(session, key, message, pending_id):
+    payload = json.dumps([message, pending_id], ensure_ascii=False).encode()
+    return dict(key=key, digest=hashlib.sha256(payload).hexdigest(),
+                trace=session.trace_id, session=session.session_id, automatic=False)
+
+
+def recover(session):
+    """Поиск по владельцу и ID, включая потерю ответа после записи."""
+    from services.store import delivered_ticket
+    if not session.delivery:
+        return None
+    row = delivered_ticket(session.user.sub, session.delivery["key"])
+    if not row:
+        return None
+    original = row["delivery"]
+    if original["digest"] != session.delivery["digest"]:
+        return Result("denied")
+    session.delivery = original
+    try:
+        audit.ticket_success(session.user.sub, row["id"])
+    except Exception:
+        return Result("escalated", row["id"], audit_failed=True)
+    return Result("escalated", row["id"])
+
+
+async def request(session, args: dict, card=None, *, automatic=False) -> Result:
     async with session.action_lock:
-        if not session.guard_state.get("handoff"):
+        if set(args) - {"subject", "note"} or not (automatic or session.guard_state.get("handoff")):
             return Result("denied")
         if session.ticket is not None:
             return session.ticket
@@ -63,22 +90,33 @@ async def request(session, args: dict, card=None) -> Result:
         session.ticket = Result("unknown")
         try:
             session.note("create_ticket")
+            if session.delivery:
+                session.delivery["automatic"] = automatic
+                args = dict(args, delivery=session.delivery)
             data = await session.pool.call("actions", "create_ticket", args)
-            session.ticket = _parse(data)
+            session.ticket = Result("denied") if isinstance(data, dict) and data.get("error") == "conflict" else _parse(data)
         except asyncio.CancelledError:
             raise
         except Exception as exc:
             log.warning("trace=%s ticket_error=%s", session.trace_id, type(exc).__name__)
         finally:
+            if session.delivery and session.ticket.outcome == "unknown":
+                try:
+                    session.ticket = recover(session) or session.ticket
+                except Exception:
+                    log.warning("trace=%s ticket_lookup_failed", session.trace_id)
             result = session.ticket
             if card is not None and result.outcome != "denied":
                 cards.settle(session, card, "rejected")
             try:
-                audit.append(session.user.sub, "escalation",
-                             "error" if result.outcome == "unknown" else result.outcome,
-                             trace_id=session.trace_id, session_id=session.session_id,
-                             args={"action": card.action} if card else {},
-                             detail=result.ticket_id or result.outcome)
+                if result.ticket_id and session.delivery:
+                    audit.ticket_success(session.user.sub, result.ticket_id)
+                else:
+                    audit.append(session.user.sub, "escalation",
+                                 "error" if result.outcome == "unknown" else result.outcome,
+                                 trace_id=session.trace_id, session_id=session.session_id,
+                                 args={"action": card.action} if card else {},
+                                 detail=result.ticket_id or result.outcome)
             except Exception as exc:
                 log.error("trace=%s ticket_id=%s audit_error=%s", session.trace_id,
                           result.ticket_id, type(exc).__name__)

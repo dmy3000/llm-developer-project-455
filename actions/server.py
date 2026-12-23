@@ -118,12 +118,14 @@ async def execute_action(action: str, details_json: str, pending_id: str, idempo
 
 
 @ACTIONS.tool()
-async def create_ticket(subject: str, note: str) -> dict:
+async def create_ticket(subject: str, note: str, delivery: dict | None = None) -> dict:
     """Создать обращение живому оператору поддержки (эскалация).
 
     subject — тема в несколько слов, note — суть обращения клиента.
     Возвращает номер тикета.
     """
+    if delivery is not None:
+        return await actions_service.create_ticket(_subject(), subject, note, delivery=delivery)
     return await actions_service.create_ticket(_subject(), subject, note)
 
 

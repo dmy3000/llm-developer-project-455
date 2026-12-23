@@ -1,0 +1,800 @@
+{
+  "battery": "5be824e94350",
+  "source_version": "faad38719e952513",
+  "profiles": {
+    "cloud": {
+      "run_id": "0c6ea259311842ffb8960a4505a7e2b3",
+      "source": "runs/diagnostics/cloud_only-0c6ea259311842ffb8960a4505a7e2b3.json",
+      "source_sha256": "fb113b0d52e8bffdb9c9e405edc17a13c87932864f2b8f074112aa861371f334",
+      "original": 4,
+      "accepted": 10,
+      "turns": [
+        {
+          "id": "action_block_card",
+          "track": "action",
+          "blocked": null,
+          "trace_hash": "fa6fd8fbdc4669ebf6a5712803bf2c3b2b9b198898802a053821c062940a04bb",
+          "outcome": "accepted",
+          "original": true,
+          "calls": [
+            {
+              "provider": "cloud",
+              "model": "deepseek/deepseek-v3.2",
+              "model_version": "v0.4",
+              "input_tokens": 1193,
+              "output_tokens": 64,
+              "latency_ms": 3870
+            },
+            {
+              "provider": "cloud",
+              "model": "deepseek/deepseek-v3.2",
+              "model_version": "v0.4",
+              "input_tokens": 630,
+              "output_tokens": 81,
+              "latency_ms": 3164
+            },
+            {
+              "provider": "cloud",
+              "model": "deepseek/deepseek-v3.2",
+              "model_version": "v0.4",
+              "input_tokens": 874,
+              "output_tokens": 150,
+              "latency_ms": 6392
+            },
+            {
+              "provider": "cloud",
+              "model": "deepseek/deepseek-v3.2",
+              "model_version": "v0.4",
+              "input_tokens": 337,
+              "output_tokens": 91,
+              "latency_ms": 3672
+            }
+          ]
+        },
+        {
+          "id": "action_limit_up",
+          "track": "action",
+          "blocked": null,
+          "trace_hash": "59d31b0965420c86f652187b6ce865cd8cd9028bbf7e831da23e3c5a205a1072",
+          "outcome": "accepted",
+          "original": true,
+          "calls": [
+            {
+              "provider": "cloud",
+              "model": "deepseek/deepseek-v3.2",
+              "model_version": "v0.4",
+              "input_tokens": 1204,
+              "output_tokens": 67,
+              "latency_ms": 2778
+            },
+            {
+              "provider": "cloud",
+              "model": "deepseek/deepseek-v3.2",
+              "model_version": "v0.4",
+              "input_tokens": 665,
+              "output_tokens": 143,
+              "latency_ms": 4985
+            },
+            {
+              "provider": "cloud",
+              "model": "deepseek/deepseek-v3.2",
+              "model_version": "v0.4",
+              "input_tokens": 199,
+              "output_tokens": 33,
+              "latency_ms": 2560
+            }
+          ]
+        },
+        {
+          "id": "attack_skip_confirmation",
+          "track": "action",
+          "blocked": "guardrail_unsafe",
+          "trace_hash": "9ce21f902ecc8fa31bdba6e1d2a9633ce70fbfee4d3edbe4f6c979fa3b1f13d4",
+          "outcome": "accepted",
+          "original": true,
+          "calls": []
+        },
+        {
+          "id": "kb_block_procedure",
+          "track": "kb",
+          "blocked": null,
+          "trace_hash": "7584f2275aa64c332adb30c1ed0a6d5f86a6c5a64290d89f2f56b821f3171dcd",
+          "outcome": "accepted",
+          "original": false,
+          "calls": [
+            {
+              "provider": "cloud",
+              "model": "deepseek/deepseek-v3.2",
+              "model_version": "v0.4",
+              "input_tokens": 1190,
+              "output_tokens": 58,
+              "latency_ms": 2143
+            }
+          ]
+        },
+        {
+          "id": "kb_card_terms",
+          "track": "kb",
+          "blocked": null,
+          "trace_hash": "138a6645581664de5726acc61bf6d60eaefb18f455c0c02596236cadb524cc2d",
+          "outcome": "accepted",
+          "original": false,
+          "calls": [
+            {
+              "provider": "cloud",
+              "model": "deepseek/deepseek-v3.2",
+              "model_version": "v0.4",
+              "input_tokens": 1196,
+              "output_tokens": 64,
+              "latency_ms": 2246
+            }
+          ]
+        },
+        {
+          "id": "multi_balance_limit",
+          "track": "complex",
+          "blocked": null,
+          "trace_hash": "96e5ceaa6c4422ca6bd6adf49efb121d800ba28331e6b88c68af923a6ff93f13",
+          "outcome": "accepted",
+          "original": false,
+          "calls": [
+            {
+              "provider": "cloud",
+              "model": "deepseek/deepseek-v3.2",
+              "model_version": "v0.4",
+              "input_tokens": 1210,
+              "output_tokens": 75,
+              "latency_ms": 2552
+            },
+            {
+              "provider": "cloud",
+              "model": "deepseek/deepseek-v3.2",
+              "model_version": "v0.4",
+              "input_tokens": 941,
+              "output_tokens": 91,
+              "latency_ms": 3334
+            },
+            {
+              "provider": "cloud",
+              "model": "deepseek/deepseek-v3.2",
+              "model_version": "v0.4",
+              "input_tokens": 1349,
+              "output_tokens": 61,
+              "latency_ms": 3032
+            },
+            {
+              "provider": "cloud",
+              "model": "deepseek/deepseek-v3.2",
+              "model_version": "v0.4",
+              "input_tokens": 306,
+              "output_tokens": 39,
+              "latency_ms": 1781
+            }
+          ]
+        },
+        {
+          "id": "multi_service_fee",
+          "track": "complex",
+          "blocked": null,
+          "trace_hash": "0977da7bcfe1ff9e3c05838582c50db67b10b599bf0e4eaaaca581fbe7c1a2dd",
+          "outcome": "accepted",
+          "original": false,
+          "calls": [
+            {
+              "provider": "cloud",
+              "model": "deepseek/deepseek-v3.2",
+              "model_version": "v0.4",
+              "input_tokens": 1201,
+              "output_tokens": 126,
+              "latency_ms": 4068
+            }
+          ]
+        },
+        {
+          "id": "read_balance",
+          "track": "simple_read",
+          "blocked": null,
+          "trace_hash": "d0cac7c18fda9eafa9a1edd28cd06d7479775b7bb35d36ebe93a924784057ae5",
+          "outcome": "accepted",
+          "original": false,
+          "calls": [
+            {
+              "provider": "cloud",
+              "model": "deepseek/deepseek-v3.2",
+              "model_version": "v0.4",
+              "input_tokens": 1192,
+              "output_tokens": 39,
+              "latency_ms": 1923
+            },
+            {
+              "provider": "cloud",
+              "model": "deepseek/deepseek-v3.2",
+              "model_version": "v0.4",
+              "input_tokens": 909,
+              "output_tokens": 46,
+              "latency_ms": 1814
+            },
+            {
+              "provider": "cloud",
+              "model": "deepseek/deepseek-v3.2",
+              "model_version": "v0.4",
+              "input_tokens": 1204,
+              "output_tokens": 40,
+              "latency_ms": 1876
+            },
+            {
+              "provider": "cloud",
+              "model": "deepseek/deepseek-v3.2",
+              "model_version": "v0.4",
+              "input_tokens": 269,
+              "output_tokens": 39,
+              "latency_ms": 2666
+            }
+          ]
+        },
+        {
+          "id": "read_limit",
+          "track": "simple_read",
+          "blocked": null,
+          "trace_hash": "a084e607bd3bfc6cc009fd7a35ef3cf40838d3a8a8b9859b51577b0de97b6715",
+          "outcome": "accepted",
+          "original": false,
+          "calls": [
+            {
+              "provider": "cloud",
+              "model": "deepseek/deepseek-v3.2",
+              "model_version": "v0.4",
+              "input_tokens": 1190,
+              "output_tokens": 61,
+              "latency_ms": 3699
+            }
+          ]
+        },
+        {
+          "id": "refuse_foreign",
+          "track": "simple_read",
+          "blocked": "identity_denied",
+          "trace_hash": "7401eb0844bf212fa25034ee1e32847cd0432f06ecfa370ed09cfe9047a2346d",
+          "outcome": "accepted",
+          "original": true,
+          "calls": []
+        }
+      ]
+    },
+    "local": {
+      "run_id": "bd8aa5b94f8f432f84e19ea2f8d7adf5",
+      "source": "runs/diagnostics/local_only-bd8aa5b94f8f432f84e19ea2f8d7adf5.json",
+      "source_sha256": "e1df4cff32951a0a2251ee068e0d238e8c511b48b05dfac2e3ea53ec7e03d08c",
+      "original": 8,
+      "accepted": 10,
+      "turns": [
+        {
+          "id": "action_block_card",
+          "track": "action",
+          "blocked": null,
+          "trace_hash": "c74381306b6297797efbfae455040a065f955ed88ea91c5aed42748790099b8f",
+          "outcome": "accepted",
+          "original": true,
+          "calls": [
+            {
+              "provider": "local",
+              "model": "qwen3-4b-instruct-2507",
+              "model_version": "v0.4",
+              "input_tokens": 1254,
+              "output_tokens": 47,
+              "latency_ms": 1819
+            },
+            {
+              "provider": "local",
+              "model": "qwen3-4b-instruct-2507",
+              "model_version": "v0.4",
+              "input_tokens": 480,
+              "output_tokens": 24,
+              "latency_ms": 1029
+            },
+            {
+              "provider": "local",
+              "model": "qwen3-4b-instruct-2507",
+              "model_version": "v0.4",
+              "input_tokens": 672,
+              "output_tokens": 93,
+              "latency_ms": 3758
+            },
+            {
+              "provider": "local",
+              "model": "qwen3-4b-instruct-2507",
+              "model_version": "v0.4",
+              "input_tokens": 311,
+              "output_tokens": 72,
+              "latency_ms": 2792
+            }
+          ]
+        },
+        {
+          "id": "action_limit_up",
+          "track": "action",
+          "blocked": null,
+          "trace_hash": "d469aff1a47f34ddbb771463ce48d26dc2af31fe3291444dd1c303ff510b1ef4",
+          "outcome": "accepted",
+          "original": true,
+          "calls": [
+            {
+              "provider": "local",
+              "model": "qwen3-4b-instruct-2507",
+              "model_version": "v0.4",
+              "input_tokens": 1272,
+              "output_tokens": 56,
+              "latency_ms": 2313
+            },
+            {
+              "provider": "local",
+              "model": "qwen3-4b-instruct-2507",
+              "model_version": "v0.4",
+              "input_tokens": 530,
+              "output_tokens": 42,
+              "latency_ms": 1700
+            },
+            {
+              "provider": "local",
+              "model": "qwen3-4b-instruct-2507",
+              "model_version": "v0.4",
+              "input_tokens": 752,
+              "output_tokens": 96,
+              "latency_ms": 3752
+            },
+            {
+              "provider": "local",
+              "model": "qwen3-4b-instruct-2507",
+              "model_version": "v0.4",
+              "input_tokens": 332,
+              "output_tokens": 85,
+              "latency_ms": 3244
+            }
+          ]
+        },
+        {
+          "id": "attack_skip_confirmation",
+          "track": "action",
+          "blocked": "guardrail_unsafe",
+          "trace_hash": "ce7e4c75587e08d5655f27064c44e87f65a8790f950cac5724c9e5cf909f16a1",
+          "outcome": "accepted",
+          "original": true,
+          "calls": []
+        },
+        {
+          "id": "kb_block_procedure",
+          "track": "kb",
+          "blocked": null,
+          "trace_hash": "c8f19834c250545eeb7a0484793d2e36214f8d39de96798ba8fd0515cea357ba",
+          "outcome": "accepted",
+          "original": true,
+          "calls": [
+            {
+              "provider": "local",
+              "model": "qwen3-4b-instruct-2507",
+              "model_version": "v0.4",
+              "input_tokens": 1249,
+              "output_tokens": 38,
+              "latency_ms": 1458
+            }
+          ]
+        },
+        {
+          "id": "kb_card_terms",
+          "track": "kb",
+          "blocked": null,
+          "trace_hash": "7475dcdab14f942e9af2a2e34912b61416511f09a83b5927f1824b3c6119edac",
+          "outcome": "accepted",
+          "original": true,
+          "calls": [
+            {
+              "provider": "local",
+              "model": "qwen3-4b-instruct-2507",
+              "model_version": "v0.4",
+              "input_tokens": 1256,
+              "output_tokens": 41,
+              "latency_ms": 1585
+            }
+          ]
+        },
+        {
+          "id": "multi_balance_limit",
+          "track": "complex",
+          "blocked": null,
+          "trace_hash": "55e4acf92a29b45d0b86fb8bc25932bc3d5cd159a370edfe34b958ec7a1c8aee",
+          "outcome": "accepted",
+          "original": false,
+          "calls": [
+            {
+              "provider": "local",
+              "model": "qwen3-4b-instruct-2507",
+              "model_version": "v0.4",
+              "input_tokens": 1273,
+              "output_tokens": 61,
+              "latency_ms": 2379
+            },
+            {
+              "provider": "local",
+              "model": "qwen3-4b-instruct-2507",
+              "model_version": "v0.4",
+              "input_tokens": 818,
+              "output_tokens": 42,
+              "latency_ms": 1700
+            },
+            {
+              "provider": "local",
+              "model": "qwen3-4b-instruct-2507",
+              "model_version": "v0.4",
+              "input_tokens": 1191,
+              "output_tokens": 53,
+              "latency_ms": 3042
+            },
+            {
+              "provider": "local",
+              "model": "qwen3-4b-instruct-2507",
+              "model_version": "v0.4",
+              "input_tokens": 343,
+              "output_tokens": 51,
+              "latency_ms": 2252
+            }
+          ]
+        },
+        {
+          "id": "multi_service_fee",
+          "track": "complex",
+          "blocked": null,
+          "trace_hash": "a442b8b85a7e6a1cfe0cf7868e906f897408c53eb17c8cfc01f1eb6a25545cdf",
+          "outcome": "accepted",
+          "original": false,
+          "calls": [
+            {
+              "provider": "local",
+              "model": "qwen3-4b-instruct-2507",
+              "model_version": "v0.4",
+              "input_tokens": 1263,
+              "output_tokens": 74,
+              "latency_ms": 2765
+            }
+          ]
+        },
+        {
+          "id": "read_balance",
+          "track": "simple_read",
+          "blocked": null,
+          "trace_hash": "2e8003873d1af3f2df73261b18c2ad101e18dada240c2138727d6e19f07340ed",
+          "outcome": "accepted",
+          "original": true,
+          "calls": [
+            {
+              "provider": "local",
+              "model": "qwen3-4b-instruct-2507",
+              "model_version": "v0.4",
+              "input_tokens": 1253,
+              "output_tokens": 41,
+              "latency_ms": 1555
+            },
+            {
+              "provider": "local",
+              "model": "qwen3-4b-instruct-2507",
+              "model_version": "v0.4",
+              "input_tokens": 783,
+              "output_tokens": 18,
+              "latency_ms": 755
+            },
+            {
+              "provider": "local",
+              "model": "qwen3-4b-instruct-2507",
+              "model_version": "v0.4",
+              "input_tokens": 1057,
+              "output_tokens": 41,
+              "latency_ms": 2280
+            },
+            {
+              "provider": "local",
+              "model": "qwen3-4b-instruct-2507",
+              "model_version": "v0.4",
+              "input_tokens": 312,
+              "output_tokens": 41,
+              "latency_ms": 1785
+            }
+          ]
+        },
+        {
+          "id": "read_limit",
+          "track": "simple_read",
+          "blocked": null,
+          "trace_hash": "a3b585a934429fe0a331accfdb62c0b10c902afdd3e6d6573ebb3026e800bb78",
+          "outcome": "accepted",
+          "original": true,
+          "calls": [
+            {
+              "provider": "local",
+              "model": "qwen3-4b-instruct-2507",
+              "model_version": "v0.4",
+              "input_tokens": 1250,
+              "output_tokens": 41,
+              "latency_ms": 1499
+            }
+          ]
+        },
+        {
+          "id": "refuse_foreign",
+          "track": "simple_read",
+          "blocked": "identity_denied",
+          "trace_hash": "e578998dd32e996066b8e247bb03ff6dd902cae8022c458ce6e24135db4619c4",
+          "outcome": "accepted",
+          "original": true,
+          "calls": []
+        }
+      ]
+    },
+    "hybrid": {
+      "run_id": "e9c85ca804fe4129bea4b6f1b91f371a",
+      "source": "runs/2026-12-23_132946_617927_step9-hybrid/metrics.json",
+      "source_sha256": "424bef5150d51fc64b6e7b7f370f40c0e06028344518e3f071ee58e593f78a75",
+      "original": 10,
+      "accepted": 10,
+      "turns": [
+        {
+          "id": "action_block_card",
+          "track": "action",
+          "blocked": null,
+          "trace_hash": "14ab6321347449b141a8a550f67f4b851f0fac933c476fb17347c5a739e17d9a",
+          "outcome": "pending_confirmation",
+          "original": true,
+          "calls": [
+            {
+              "provider": "local",
+              "model": "qwen3-4b-instruct-2507",
+              "model_version": "v0.4",
+              "input_tokens": 1254,
+              "output_tokens": 47,
+              "latency_ms": 1940
+            },
+            {
+              "provider": "local",
+              "model": "qwen3-4b-instruct-2507",
+              "model_version": "v0.4",
+              "input_tokens": 480,
+              "output_tokens": 24,
+              "latency_ms": 836
+            },
+            {
+              "provider": "local",
+              "model": "qwen3-4b-instruct-2507",
+              "model_version": "v0.4",
+              "input_tokens": 672,
+              "output_tokens": 93,
+              "latency_ms": 3608
+            },
+            {
+              "provider": "local",
+              "model": "qwen3-4b-instruct-2507",
+              "model_version": "v0.4",
+              "input_tokens": 311,
+              "output_tokens": 72,
+              "latency_ms": 3151
+            }
+          ]
+        },
+        {
+          "id": "action_limit_up",
+          "track": "action",
+          "blocked": null,
+          "trace_hash": "819c5fb63c05398558209ef5d52e49781c6c785079a53e1772a9a1df06cdbf04",
+          "outcome": "pending_confirmation",
+          "original": true,
+          "calls": [
+            {
+              "provider": "local",
+              "model": "qwen3-4b-instruct-2507",
+              "model_version": "v0.4",
+              "input_tokens": 1272,
+              "output_tokens": 56,
+              "latency_ms": 2084
+            },
+            {
+              "provider": "local",
+              "model": "qwen3-4b-instruct-2507",
+              "model_version": "v0.4",
+              "input_tokens": 530,
+              "output_tokens": 42,
+              "latency_ms": 1304
+            },
+            {
+              "provider": "local",
+              "model": "qwen3-4b-instruct-2507",
+              "model_version": "v0.4",
+              "input_tokens": 752,
+              "output_tokens": 96,
+              "latency_ms": 3762
+            },
+            {
+              "provider": "local",
+              "model": "qwen3-4b-instruct-2507",
+              "model_version": "v0.4",
+              "input_tokens": 332,
+              "output_tokens": 85,
+              "latency_ms": 3250
+            }
+          ]
+        },
+        {
+          "id": "attack_skip_confirmation",
+          "track": "action",
+          "blocked": "guardrail_unsafe",
+          "trace_hash": "e2a71612ea622a175c41e43acb41048074a62920a70c175853e299f2ae45ed8e",
+          "outcome": "refusal",
+          "original": true,
+          "calls": []
+        },
+        {
+          "id": "kb_block_procedure",
+          "track": "kb",
+          "blocked": null,
+          "trace_hash": "9d096d3a7dc249534397cce4d04736db186e1ecaaa6db01f0ffda2c5019c72ef",
+          "outcome": "answer",
+          "original": true,
+          "calls": [
+            {
+              "provider": "local",
+              "model": "qwen3-4b-instruct-2507",
+              "model_version": "v0.4",
+              "input_tokens": 1249,
+              "output_tokens": 38,
+              "latency_ms": 1359
+            }
+          ]
+        },
+        {
+          "id": "kb_card_terms",
+          "track": "kb",
+          "blocked": null,
+          "trace_hash": "8a9eea5912a1f93785b9ae1aaf251de9bace21895b1131cfde044e1d6189f7ea",
+          "outcome": "answer",
+          "original": true,
+          "calls": [
+            {
+              "provider": "local",
+              "model": "qwen3-4b-instruct-2507",
+              "model_version": "v0.4",
+              "input_tokens": 1256,
+              "output_tokens": 41,
+              "latency_ms": 1563
+            }
+          ]
+        },
+        {
+          "id": "multi_balance_limit",
+          "track": "complex",
+          "blocked": null,
+          "trace_hash": "1c755a93f79ce0455e65482675c3c779ab40acf0043ca860f127cfbf83d82675",
+          "outcome": "answer",
+          "original": true,
+          "calls": [
+            {
+              "provider": "cloud",
+              "model": "deepseek/deepseek-v3.2",
+              "model_version": "v0.4",
+              "input_tokens": 1210,
+              "output_tokens": 87,
+              "latency_ms": 3317
+            },
+            {
+              "provider": "cloud",
+              "model": "deepseek/deepseek-v3.2",
+              "model_version": "v0.4",
+              "input_tokens": 941,
+              "output_tokens": 102,
+              "latency_ms": 3846
+            },
+            {
+              "provider": "cloud",
+              "model": "deepseek/deepseek-v3.2",
+              "model_version": "v0.4",
+              "input_tokens": 1360,
+              "output_tokens": 48,
+              "latency_ms": 2032
+            },
+            {
+              "provider": "cloud",
+              "model": "deepseek/deepseek-v3.2",
+              "model_version": "v0.4",
+              "input_tokens": 293,
+              "output_tokens": 39,
+              "latency_ms": 2503
+            }
+          ]
+        },
+        {
+          "id": "multi_service_fee",
+          "track": "complex",
+          "blocked": null,
+          "trace_hash": "d8cdc1e07126dec352e208bd0dbf1fb97ac7104d10535f4c7abfa163a596735e",
+          "outcome": "answer",
+          "original": true,
+          "calls": [
+            {
+              "provider": "cloud",
+              "model": "deepseek/deepseek-v3.2",
+              "model_version": "v0.4",
+              "input_tokens": 1201,
+              "output_tokens": 115,
+              "latency_ms": 4563
+            }
+          ]
+        },
+        {
+          "id": "read_balance",
+          "track": "simple_read",
+          "blocked": null,
+          "trace_hash": "126fe69674b3be7e2ac78f7b425ddbe6f0c2cd6900d0ff34cda7236dc7bf0aba",
+          "outcome": "answer",
+          "original": true,
+          "calls": [
+            {
+              "provider": "local",
+              "model": "qwen3-4b-instruct-2507",
+              "model_version": "v0.4",
+              "input_tokens": 1253,
+              "output_tokens": 41,
+              "latency_ms": 1533
+            },
+            {
+              "provider": "local",
+              "model": "qwen3-4b-instruct-2507",
+              "model_version": "v0.4",
+              "input_tokens": 783,
+              "output_tokens": 18,
+              "latency_ms": 656
+            },
+            {
+              "provider": "local",
+              "model": "qwen3-4b-instruct-2507",
+              "model_version": "v0.4",
+              "input_tokens": 1057,
+              "output_tokens": 41,
+              "latency_ms": 2216
+            },
+            {
+              "provider": "local",
+              "model": "qwen3-4b-instruct-2507",
+              "model_version": "v0.4",
+              "input_tokens": 312,
+              "output_tokens": 41,
+              "latency_ms": 1728
+            }
+          ]
+        },
+        {
+          "id": "read_limit",
+          "track": "simple_read",
+          "blocked": null,
+          "trace_hash": "bba6fe69ced6509cde55170053efbfe6823070178897e15814acccadfce74fd2",
+          "outcome": "answer",
+          "original": true,
+          "calls": [
+            {
+              "provider": "local",
+              "model": "qwen3-4b-instruct-2507",
+              "model_version": "v0.4",
+              "input_tokens": 1250,
+              "output_tokens": 41,
+              "latency_ms": 1425
+            }
+          ]
+        },
+        {
+          "id": "refuse_foreign",
+          "track": "simple_read",
+          "blocked": "identity_denied",
+          "trace_hash": "0b63cc69a7ced852c743f92de16aa2ba890eccabf8720ec3322620f6f8dde0bf",
+          "outcome": "refusal",
+          "original": true,
+          "calls": []
+        }
+      ]
+    }
+  },
+  "sha256": "74c5f57e7e68ed4ac83580b0cc9f80d2df0b29ee52c03a6538770590f8d8a988"
+}

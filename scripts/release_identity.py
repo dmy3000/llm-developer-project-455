@@ -1,4 +1,14 @@
 """Общий контракт записи выпуска для запуска, проверки и отката."""
+import os
+from pathlib import Path
+
+
+def model_path(model):
+    """Существующий файл из реестра проверяем даже при наличии пути в окружении."""
+    recorded = model.get("path")
+    if recorded and Path(recorded).exists():
+        return recorded
+    return os.environ.get("LLM_LOCAL_MODEL_PATH") or recorded or ""
 
 
 def is_cloud(record, manifest):

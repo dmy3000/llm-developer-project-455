@@ -11,6 +11,9 @@ def reference_request(message):
     source = None
     if "ретро" in text and "перевыпус" in text and "карт" in text:
         source = "card_retro_archive"
+    elif re.fullmatch(r"как (?:мне |можно |я могу )?заблокировать (?:мою |свою )?карт(?:у|очку)"
+                      r"(?: (?:через чат|в чате))?[?.!]*", text):
+        source = "block_card_rules"
     elif (re.match(r"(?:какие|каковы|что|как)\b", text) and "карт" in text
           and "блокировк" in text and re.search(r"последств|после|происход|влеч", text)
           and not re.search(r"разблок|перевыпус|мошен|лимит", text)):

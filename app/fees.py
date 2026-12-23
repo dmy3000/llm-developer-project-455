@@ -3,6 +3,20 @@ from __future__ import annotations
 
 import json
 import re
+from datetime import date
+
+
+def fee_period(message: str) -> str | None:
+    """Только одиночный вопрос о списанной сумме за конкретный месяц."""
+    months = "январе феврале марте апреле мае июне июле августе сентябре октябре ноябре декабре".split()
+    text = " ".join(message.casefold().split())
+    match = re.fullmatch(
+        r"(?:почему|за что) (?:у меня )?в (" + "|".join(months) + r") "
+        r"(?:списали|сняли|удержали) [1-9][0-9]{0,11} (?:₽|рублей|рубля|рубль|руб\.?) "
+        r"за обслуживание карт(?:ы|очки)[?.!]*", text)
+    if match:
+        return f"{date.today().year}-{months.index(match[1]) + 1:02d}"
+    return None
 
 
 async def service_fee(message: str, runs: list[dict], tools: list) -> str | None:
@@ -36,7 +50,7 @@ async def service_fee(message: str, runs: list[dict], tools: list) -> str | None
     periods = {t["args"].get("period") for t in calls if t["tool"] == "find_transactions"}
     if len(periods) > 1:
         return None
-    if periods and (period := periods.pop()):
+    if period := fee_period(message) or (periods.pop() if periods else None):
         if not isinstance(period, str) or not re.fullmatch(r"[0-9]{4}-(0[1-9]|1[0-2])", period):
             return "Уточните месяц операции."
         filters["period"] = period

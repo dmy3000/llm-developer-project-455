@@ -1,0 +1,36 @@
+{
+  "date": "2026-12-23T10:44:22.388288+00:00",
+  "source": "faad38719e952513",
+  "battery": "5be824e94350",
+  "turns": [
+    {
+      "trace_id": "tr_8097b3a5e8a3",
+      "llm": [],
+      "tools": [],
+      "audit": [
+        {
+          "id": 2617,
+          "ts": "2026-12-23 10:43:54.454256+00",
+          "what": "escalation",
+          "outcome": "escalated"
+        }
+      ]
+    },
+    {
+      "trace_id": "tr_dca6bd8b8ed3",
+      "llm": [],
+      "tools": [],
+      "audit": []
+    }
+  ],
+  "tickets": [
+    {
+      "id": "t_10346",
+      "trace_id": "tr_8097b3a5e8a3",
+      "original_time": true
+    }
+  ],
+  "drop_first": true,
+  "delivery_repeated": true,
+  "profile_mode": "none"
+}

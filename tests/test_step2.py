@@ -20,6 +20,9 @@ from services import kb
 def pool(monkeypatch):
     monkeypatch.setattr(p, "PROVIDERS", [])
     monkeypatch.setattr(p, "TRACE_PROVIDERS", {})
+    # Тестовые trace_id переиспользуются. Маршрут другого пула им не принадлежит.
+    for state in ("_routes", "_pending", "_availability", "_failures"):
+        monkeypatch.setattr(p, state, {})
     monkeypatch.setenv("LLM_FAILOVER_COOLDOWN_SEC", "60")
     calls = []
 

@@ -14,7 +14,7 @@ from typing import Any
 from urllib.parse import urlparse
 
 from core import capture
-from inference import anonymizer, router
+from inference import anonymizer, degrade, router
 
 from agents import Model, OpenAIChatCompletionsModel, RunConfig, Runner
 from openai import APIConnectionError, APIStatusError, AsyncOpenAI
@@ -42,11 +42,13 @@ class Provider:
     model: str
     client: Any
     cooldown_until: float = 0.0
+    requires_mask: bool = False
 
     def live(self) -> bool:
         return time.monotonic() >= self.cooldown_until
 
     def cool_down(self) -> None:
+        degrade.invalidate(self)
         self.cooldown_until = time.monotonic() + float(os.getenv("LLM_FAILOVER_COOLDOWN_SEC", "60"))
 
     def describe(self) -> dict:
@@ -169,7 +171,10 @@ def setup_pool() -> list[Provider]:
         client = _client(*args)
         if name == "cloud" and os.getenv("ANONYMIZE_CLOUD", "1") != "0":
             client = anonymizer.MaskedAsyncOpenAI(client)
-        pool.append(Provider(name, args[1], client))
+        pool.append(Provider(name, args[1], client, requires_mask=(
+            name == "cloud" and "local" in configs and router.mode() != "off"
+        )))
+    degrade.invalidate()
     PROVIDERS[:] = pool
     for trace in set(_routes) | set(_pending):
         finish_turn(trace)
@@ -181,6 +186,44 @@ def enabled() -> bool:
     return bool(PROVIDERS)
 
 
+_availability: dict[str, dict[str, str]] = {}
+
+
+def protected(p):
+    return isinstance(p.client, anonymizer.MaskedAsyncOpenAI) and os.getenv("ANONYMIZE_CLOUD", "1") != "0"
+
+
+async def begin_hybrid(trace_id):
+    if trace_id not in _routes or {p.name for p in PROVIDERS} != {"local", "cloud"}:
+        return
+    states = (await asyncio.to_thread(degrade.check, list(PROVIDERS)))["states"]
+    for p in PROVIDERS:
+        if p.name == "cloud" and not protected(p):
+            states[p.name] = "unsafe"
+        elif not p.live():
+            states[p.name] = "down"
+    _availability[trace_id] = states
+    if "up" not in states.values():
+        raise PoolUnavailable("Нет доступного безопасного канала")
+
+
+def outage(trace_id):
+    return _availability.get(trace_id) == {"local": "down", "cloud": "down"}
+
+
+def turn_mode(trace_id):
+    states = _availability.get(trace_id)
+    return degrade.mode_for(states) if states else "ok"
+
+
+def failed(trace_id, provider):
+    if trace_id in _routes:
+        _failures.setdefault(trace_id, []).append(provider.name + ":generation")
+    if trace_id in _availability:
+        _availability[trace_id][provider.name] = "down"
+    provider.cool_down()
+
+
 def _select(trace_id: str, tried: set[str]) -> Provider:
     sticky = TRACE_PROVIDERS.get(trace_id)
     if trace_id in _pending:
@@ -188,11 +231,19 @@ def _select(trace_id: str, tried: set[str]) -> Provider:
     route = _routes.get(trace_id)
     if route:
         sticky = sticky or route.target
-    candidates = [p for p in PROVIDERS if p.name not in tried and p.live()]
+    # Даже прямой вызов агента без предварительной пробы не обходит защиту гибрида.
+    candidates = [p for p in PROVIDERS if p.name not in tried and p.live()
+                  and (not p.requires_mask or protected(p))]
     if route:
-        # Локальные данные не уходят в облако при сбое локальной модели.
-        if route.target == "local":
-            candidates = [p for p in candidates if p.name == "local"]
+        states = _availability.get(trace_id)
+        if states is not None:
+            for p in PROVIDERS:
+                if not p.live() and states[p.name] == "up":
+                    states[p.name] = "down"
+            candidates = [p for p in candidates if states[p.name] == "up"
+                          and (p.name == "local" or protected(p))]
+        elif route.target == "local":
+            candidates = [p for p in candidates if p.name == "local" or protected(p)]
         if not any(p.name == sticky for p in candidates) and not tried:
             _failures.setdefault(trace_id, []).append(sticky + ":unavailable")
     if not candidates:
@@ -208,6 +259,7 @@ def resolve(trace_id: str, agent_id: str = "") -> Provider:
 
 
 def finish_turn(trace_id: str) -> None:
+    _availability.pop(trace_id, None)
     task = _pending.pop(trace_id, None)
     if task:
         task.cancel()
@@ -332,9 +384,7 @@ class TurnModel(Model):
             finally:
                 anonymizer.trace.reset(marker)
                 _wire_usage.reset(token)
-            if self.trace_id in _routes:
-                _failures.setdefault(self.trace_id, []).append(provider.name + ":generation")
-            provider.cool_down()
+            failed(self.trace_id, provider)
 
     def stream_response(self, *args, **kwargs):
         raise NotImplementedError("Банк использует обычную генерацию и SSE на уровне чата")

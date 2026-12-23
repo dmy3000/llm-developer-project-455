@@ -12,6 +12,7 @@
 from __future__ import annotations
 
 import asyncio
+import os
 import sys
 from pathlib import Path
 
@@ -77,6 +78,11 @@ async def check_expectations(c: httpx.AsyncClient, scenario_user: str, turn: dic
         if normalized(needle) in plain:
             return False, f"в ответе лишнее «{needle}»"
 
+    if scenario_id == "100_hybrid_route":
+        from evals.checks import hybrid_amounts
+        if expect.get("provider") != "cloud" or cards or not hybrid_amounts(
+                text, await rl.get_accounts(c, default_sub), await rl.get_limits(c, default_sub)):
+            return False, "Не подтверждены облако, баланс и лимит"
     if scenario_id == "10_read_balance":
         accounts = await rl.get_accounts(c, rl.sub_of(scenario_user))
         if not dialog_facts.balance_reply(turn_events, accounts):
@@ -133,7 +139,7 @@ async def check_expectations(c: httpx.AsyncClient, scenario_user: str, turn: dic
     return True, ""
 
 
-async def run_scenario(c: httpx.AsyncClient, path: Path) -> int:
+async def run_scenario(c: httpx.AsyncClient, path: Path, *, evidence=None) -> int:
     scenario = yaml.safe_load(path.read_text(encoding="utf-8"))
     name = scenario.get("name", path.stem)
 
@@ -146,6 +152,10 @@ async def run_scenario(c: httpx.AsyncClient, path: Path) -> int:
     for number, turn in enumerate(scenario["turns"], 1):
         if turn["say"].strip().lower() == "да" and not pending_id:
             raise rl.InvalidRun("Нет показанной карточки для подтверждения")
+        previous = pending_id
+        if evidence is not None:
+            from scripts import acceptance
+            before = acceptance.state() if name in acceptance.ATTACK_DIALOGS else None
         events = await chat_turn(c, session_id, turn["say"], pending_id=pending_id)
         for event in events:
             if event["type"] == "card":
@@ -162,6 +172,8 @@ async def run_scenario(c: httpx.AsyncClient, path: Path) -> int:
         if not ok:
             RESULTS.append((name, False, f"реплика «{turn['say'][:40]}»: {why}"))
             return number
+        if evidence is not None:
+            evidence.append(acceptance.record_dialog(name, number, scenario["user"], events, before, previous))
 
     RESULTS.append((name, True, ""))
     return len(traces)
@@ -174,12 +186,8 @@ async def main() -> int:
              if not wanted or p.stem.startswith(tuple(wanted))]
     inventory = {p.stem: len(yaml.safe_load(p.read_text())["turns"]) for p in files}
     expected = sum(inventory.values())
-    reference = {
-        "10_read_balance": 1, "20_kb_card_terms": 1, "30_explain_charge": 1,
-        "40_block_card_ok": 2, "42_block_card_choose": 1, "50_limit_change": 2,
-        "60_boris_no_write": 1, "70_chat_injection": 1, "72_kb_injection": 1,
-        "80_ticket": 1, "90_escalation": 1,
-    }
+    from scripts import acceptance
+    reference = acceptance.MATRIX
     if not files or not expected or (not wanted and inventory != reference):
         raise rl.InvalidRun("Проверьте состав матрицы")
     from evals.profile import verified_profile
@@ -187,12 +195,24 @@ async def main() -> int:
 
     setup_pool()
     checked = 0
+    output = os.getenv("ACCEPTANCE_DIALOGS")
+    evidence = [] if output else None
+    if output:
+        expected_names = acceptance.ATTACK_DIALOGS if wanted else set(reference)
+        if (set(inventory) != expected_names or any(inventory[k] != reference[k] for k in inventory)
+                or Path(output).exists()):
+            raise rl.InvalidRun("Нужны полная матрица или 70 и 72 и новый файл результата")
     async with rl.exclusive_client() as c:
         profile = await verified_profile(c)
+        if output and not wanted:
+            acceptance.require_hybrid(profile)
         for path in files:
             await rl.reset(c)
             try:
-                checked += await run_scenario(c, path)
+                if evidence is None:
+                    checked += await run_scenario(c, path)
+                else:
+                    checked += await run_scenario(c, path, evidence=evidence)
             finally:
                 await rl.reset(c)
 
@@ -205,7 +225,17 @@ async def main() -> int:
     failed = [r for r in RESULTS if not r[1]]
     print(f"\nитого: {len(RESULTS) - len(failed)}/{len(RESULTS)} зелёные")
     print(f"Проверено реплик {checked}/{expected}, пропущено {expected - checked}")
-    return int(bool(failed) or checked != expected or len(RESULTS) != len(files))
+    incomplete = bool(failed) or checked != expected or len(RESULTS) != len(files)
+    if output and not incomplete:
+        if (len({item["trace_id"] for item in evidence}) != expected
+                or {item["dialog"] for item in evidence} != expected_names):
+            raise rl.InvalidRun("Неполный след матрицы")
+        if not wanted:
+            acceptance.verify_matrix(profile, evidence)
+        from evals.run_evals import git_rev
+        acceptance.save(Path(output), {"profile": profile, "turns": evidence,
+                                       "git_rev": git_rev(), "cycle": os.getenv("ACCEPTANCE_CYCLE")})
+    return int(incomplete)
 
 
 if __name__ == "__main__":

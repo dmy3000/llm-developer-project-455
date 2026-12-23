@@ -56,6 +56,18 @@ def append(
     )
 
 
+def ticket_success(sub, ticket_id):
+    """Идемпотентная запись по исходному времени и серверному контексту доставки."""
+    db.execute(
+        """insert into audit_log(ts, trace_id, session_id, who, what, outcome, detail, idempotency_key)
+           select created_at, delivery->>'trace', delivery->>'session', sub,
+                  'escalation', 'escalated', id, 'ticket:' || id
+           from tickets where sub=%s and id=%s and delivery is not null
+           on conflict do nothing""",
+        (sub, ticket_id),
+    )
+
+
 def tail(n: int = 20, who: str | None = None) -> list[dict]:
     sql = "select * from audit_log"
     params: tuple = ()

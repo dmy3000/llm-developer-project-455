@@ -1,4 +1,5 @@
 """Проверка фактического профиля и сопоставимости двух экспериментов."""
+import asyncio
 import hashlib
 import os
 from pathlib import Path
@@ -33,13 +34,25 @@ def profile():
     }
 
 
-async def verified_profile(c):
+async def verified_profile(c, *, diagnostic=None):
     response = await c.get(config.BACKEND_URL + "/api/health", timeout=5)
     response.raise_for_status()
     health = response.json()
     expected = profile()
     if health.get("eval_ready") is not True or health.get("profile") != expected:
         raise rl.InvalidRun("API и раннер используют разные профили или версии кода")
+    if diagnostic:
+        from inference import degrade
+        degrade.invalidate()
+        observed = await asyncio.to_thread(degrade.check, PROVIDERS)
+        states = {"local": "up", "cloud": "down"} if diagnostic == "local_only" else {"local": "down", "cloud": "up"}
+        if (diagnostic not in ("cloud_only", "local_only") or observed["states"] != states
+                or expected["anonymize_cloud"] is not True or expected["routing_mode"] != "rule"
+                or [p.name for p in PROVIDERS] != ["local", "cloud"]):
+            raise rl.InvalidRun("Не подтверждён режим диагностики")
+        expected["diagnostic"] = observed
+        if diagnostic == "cloud_only":
+            return expected
     if expected["stack"] == "lmstudio" and PROVIDERS[0].name == "local":
         # Никогда не передаём заголовок владельца стенда провайдеру модели.
         local = PROVIDERS[0]

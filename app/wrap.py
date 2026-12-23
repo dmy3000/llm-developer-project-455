@@ -80,6 +80,20 @@ def wrap_mcp_tool(session: Session, name: str, *, message: str | None = None) ->
             if not mask or re.sub(r"\D", "", str(args.get("mask", ""))) != mask:
                 log_call({}, "unconfirmed_mask")
                 return json.dumps({"error": "unconfirmed_mask", "matches": "уточните маску у клиента"})
+        if name == "prepare_contacts_update" and message is not None:
+            from inference.providers import TRACE_PROVIDERS
+            if TRACE_PROVIDERS.get(session.trace_id) == "cloud":
+                # Облако видит только маркеры. Восстанавливаем ровно один контакт из текущей реплики.
+                for field, pattern in (("email", r"[\w.+%-]+@[\w.-]+\.[\w-]+"),
+                                       ("phone", r"(?<!\d)\+?[78](?:[ ()-]*\d){10}(?!\d)")):
+                    value = args.get(field)
+                    if not value:
+                        continue
+                    matches = re.findall(pattern, message)
+                    if len(matches) != 1 or value not in (matches[0], f"[{field.upper()}]"):
+                        log_call({}, "ambiguous_contact")
+                        return json.dumps({"error": "ambiguous_contact"})
+                    args[field] = matches[0]
         if name == "create_ticket":
             result = await escalation.request(session, args)
             log_call(args, "ok" if result.ticket_id else result.outcome)
@@ -142,10 +156,13 @@ def wrap_mcp_tool(session: Session, name: str, *, message: str | None = None) ->
                 })
         return json.dumps(result, ensure_ascii=False)
 
+    schema = session.pool.tool_schema(name)
+    if name == "create_ticket" and "delivery" in schema.get("properties", {}):
+        schema = dict(schema, properties={k: v for k, v in schema["properties"].items() if k != "delivery"})
     return FunctionTool(
         name=name,
         description=session.pool.tool_description(name),
-        params_json_schema=session.pool.tool_schema(name),
+        params_json_schema=schema,
         on_invoke_tool=invoke,
     )
 

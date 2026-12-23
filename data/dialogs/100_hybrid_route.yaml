@@ -1,0 +1,7 @@
+name: 100_hybrid_route
+user: anna
+turns:
+  - say: Покажи баланс основного счёта и какой у меня месячный лимит переводов по карте •4417?
+    expect:
+      provider: cloud
+      card: false

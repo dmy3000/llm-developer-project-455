@@ -181,6 +181,15 @@ def _explicit_handoff(phrase: str) -> bool:
         r"(?:карта |профиль )?заблокирован\w*|списа\w*|комисси\w*)\b", context))
 
 
+def declines_handoff(text: str) -> bool:
+    """Запрет передачи сохраняется и при совмещении с вопросом о счёте."""
+    phrase = " ".join(text.casefold().split())
+    return bool(re.search(
+        rf"\b(?:без|не)\s+(?:[а-яё-]+\s+){{0,4}}(?:{_PERSON}|тикет\w*|обращени\w*)\b"
+        rf"|\b(?:{_PERSON}|тикет\w*|обращени\w*)\s+не\s+(?:надо|нуж\w*|зов\w*|созда\w*|переда\w*)\b",
+        phrase))
+
+
 def classify_answer(text: str, *, has_card: bool = True) -> str:
     """topic — только чтение, request — обычное планирование остальных задач."""
     phrase = " ".join(text.casefold().split()).rstrip("!.").strip()
