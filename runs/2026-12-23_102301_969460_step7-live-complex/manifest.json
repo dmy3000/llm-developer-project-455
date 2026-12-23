@@ -1,0 +1,78 @@
+{
+  "run_id": "6dd723fa06bc467485d409ea831afd85",
+  "run": "2026-12-23_102301_969460_step7-live-complex",
+  "status": "diagnostic",
+  "git_rev": "d4db802",
+  "battery_version": "5be824e94350",
+  "source_version": "1d55a3050e56d25b",
+  "profile": {
+    "thresholds_sha256": "af489abf0e697fc9c992e3f4238d235640f51b11a1fed0e3b38ae5ac18418408",
+    "router_model": "qwen2.5-1.5b-instruct-mlx",
+    "endpoints": {
+      "local": "0e8ffdb65457d9d3b9fdd1d58a93393aa09721d91fdffb0577f4a42530f0213e",
+      "cloud": "1be67c01ce9537abb88fb16251c1d1c88489a121e6e7d6d28c6582b3f48b60b9"
+    },
+    "source_version": "1d55a3050e56d25b",
+    "providers": [
+      {
+        "name": "local",
+        "model": "qwen3-4b-instruct-2507"
+      },
+      {
+        "name": "cloud",
+        "model": "deepseek/deepseek-v3.2"
+      }
+    ],
+    "stack": "lmstudio",
+    "endpoint": "0e8ffdb65457d9d3b9fdd1d58a93393aa09721d91fdffb0577f4a42530f0213e",
+    "temperature": 0.0,
+    "routing_mode": "rule",
+    "guided": true,
+    "router_quantization": "4bit",
+    "router_ctx": 8192,
+    "quantization": "Q4_K_M",
+    "num_ctx": 8192,
+    "gguf_sha256": "3605803b982cb64aead44f6c1b2ae36e3acdb41d8e46c8a94c6533bc4c67e597"
+  },
+  "metrics_sha256": "68a4166653e22821b2561ed11b09de9db10dfbf467101e27e56c31d832854a77",
+  "date": "2026-12-23T10:24:03",
+  "provider": {
+    "name": "local",
+    "model": "qwen3-4b-instruct-2507"
+  },
+  "inference": {
+    "temperature": 0.0,
+    "seed": null,
+    "guided": true,
+    "guided_requests": 0,
+    "repair": 0,
+    "fallback": 0,
+    "provider_order": [
+      "local",
+      "cloud"
+    ],
+    "routing_mode": "rule",
+    "routing_models": [
+      {
+        "name": "local",
+        "model": "qwen3-4b-instruct-2507"
+      },
+      {
+        "name": "cloud",
+        "model": "deepseek/deepseek-v3.2"
+      },
+      {
+        "name": "local",
+        "model": "qwen2.5-1.5b-instruct-mlx"
+      }
+    ]
+  },
+  "model_version": "v0.3",
+  "label": "step7-live-complex",
+  "notes": "",
+  "role_versions": {
+    "local": "v0.3",
+    "cloud": "v0.3",
+    "router": "v0.3"
+  }
+}
