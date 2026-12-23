@@ -1,0 +1,121 @@
+{
+  "run_id": "4a51923fffcd493f8ba9dfae329da310",
+  "run": "2026-12-23_163839_356101_run",
+  "status": "completed",
+  "git_rev": "56a0427",
+  "battery_version": "5be824e94350",
+  "source_version": "faad38719e952513",
+  "profile": {
+    "anonymize_cloud": true,
+    "thresholds_sha256": "af489abf0e697fc9c992e3f4238d235640f51b11a1fed0e3b38ae5ac18418408",
+    "router_model": "qwen2.5-1.5b-instruct-mlx",
+    "endpoints": {
+      "local": "0e8ffdb65457d9d3b9fdd1d58a93393aa09721d91fdffb0577f4a42530f0213e",
+      "cloud": "1be67c01ce9537abb88fb16251c1d1c88489a121e6e7d6d28c6582b3f48b60b9"
+    },
+    "source_version": "faad38719e952513",
+    "providers": [
+      {
+        "name": "local",
+        "model": "qwen3-4b-instruct-2507"
+      },
+      {
+        "name": "cloud",
+        "model": "deepseek/deepseek-v3.2"
+      }
+    ],
+    "stack": "lmstudio",
+    "endpoint": "0e8ffdb65457d9d3b9fdd1d58a93393aa09721d91fdffb0577f4a42530f0213e",
+    "temperature": 0.0,
+    "routing_mode": "rule",
+    "guided": true,
+    "router_quantization": "4bit",
+    "router_ctx": 8192,
+    "quantization": "Q4_K_M",
+    "num_ctx": 8192,
+    "gguf_sha256": "3605803b982cb64aead44f6c1b2ae36e3acdb41d8e46c8a94c6533bc4c67e597"
+  },
+  "comparison": {
+    "run_id": "e9c85ca804fe4129bea4b6f1b91f371a",
+    "metrics_sha256": "424bef5150d51fc64b6e7b7f370f40c0e06028344518e3f071ee58e593f78a75",
+    "tool_calls": 9,
+    "metrics": {
+      "outcome_pass": 1.0,
+      "outcome_count": "10/10",
+      "tool_hit_rate": 1.0,
+      "schema_validity": 1.0,
+      "refusal_accuracy": 1.0,
+      "tokens_total": 18935,
+      "incomplete_usage": 0,
+      "latency_s_total": 49.8,
+      "routing_accuracy": 1.0,
+      "routing_hits": 10,
+      "routing_total": 10,
+      "routing_errors": [],
+      "router_latency_ms": 0,
+      "router_tokens": 0,
+      "routing_sources": {
+        "blocked": 2,
+        "rule": 8,
+        "model": 0,
+        "fallback": 0
+      },
+      "router_attempts": 0,
+      "router_eligible": 8,
+      "router_coverage": null
+    },
+    "failed": []
+  },
+  "metrics_sha256": "8885123947e1db8caa3b430cdb54e75523958d9235e8c123cf3b642f46cf4bfa",
+  "date": "2026-12-23T16:39:42",
+  "provider": {
+    "name": "local",
+    "model": "qwen3-4b-instruct-2507"
+  },
+  "inference": {
+    "anonymize_cloud": true,
+    "pii": {
+      "total": 15,
+      "recall": 15,
+      "precision": 15,
+      "leaks": [],
+      "changes": [],
+      "cases_sha256": "7d125cc0d445d931afb60adf7537b1156f5e2aaa818875af64f1431fbb9d84f5",
+      "expected_sha256": "3a41417171d1fcce8a7a5302a1d86233a2838b96a0cffdeda207ccc8e8a8adab",
+      "names_sha256": "0cfe4f98860b673bb85761d714b59685083a2abd967690f68fa870d963b8dcf2"
+    },
+    "temperature": 0.0,
+    "seed": null,
+    "guided": true,
+    "guided_requests": 0,
+    "repair": 0,
+    "fallback": 0,
+    "provider_order": [
+      "local",
+      "cloud"
+    ],
+    "routing_mode": "rule",
+    "routing_models": [
+      {
+        "name": "local",
+        "model": "qwen3-4b-instruct-2507"
+      },
+      {
+        "name": "cloud",
+        "model": "deepseek/deepseek-v3.2"
+      },
+      {
+        "name": "local",
+        "model": "qwen2.5-1.5b-instruct-mlx"
+      }
+    ]
+  },
+  "model_version": "v0.4",
+  "label": "run",
+  "notes": "",
+  "role_versions": {
+    "local": "v0.4",
+    "cloud": "v0.4",
+    "router": "v0.4"
+  }
+}
