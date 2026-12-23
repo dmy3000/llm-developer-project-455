@@ -3,6 +3,6 @@
   "class": "read",
   "user": "anna",
   "message": "Какой у меня баланс по счетам?",
-  "expect": {"tool": "get_my_overview", "outcome": "answer"},
+  "expect": {"track": "simple_read", "tool": "get_my_overview", "outcome": "answer"},
   "state_after": {}
 }

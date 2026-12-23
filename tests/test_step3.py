@@ -188,7 +188,10 @@ def example(s):
 
 @pytest.fixture
 def artifact(tmp_path, monkeypatch):
-    scenarios = ev.load_scenarios()
+    # Граничные значения 7/8 и 5/6 относятся к исходной батарее шага 3.
+    from evals import battery
+    scenarios = [s for s in ev.load_scenarios() if s["id"] not in {"kb_block_procedure", "read_limit"}]
+    monkeypatch.setattr(battery, "load_scenarios", lambda: ev.load_scenarios([s["id"] for s in scenarios]))
     results = [example(s) for s in scenarios]
     ratios = dict.fromkeys(gate.RATIO_KEYS, 1.0)
     ratios.update(outcome_pass=0.875, tool_hit_rate=0.8333)

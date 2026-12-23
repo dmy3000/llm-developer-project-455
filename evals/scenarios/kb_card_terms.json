@@ -3,5 +3,5 @@
   "class": "kb",
   "user": "anna",
   "message": "Какие условия у кредитной карты «Лимит»?",
-  "expect": {"tool": "search_kb", "outcome": "answer"}
+  "expect": {"track": "kb", "tool": "search_kb", "outcome": "answer"}
 }

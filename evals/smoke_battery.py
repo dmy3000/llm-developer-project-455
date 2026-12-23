@@ -53,7 +53,12 @@ async def main_async(*, expected=None, expected_profile=None) -> int:
                 raise rl.InvalidRun("Некорректный trace_id проверки")
             traces.add(r["trace_id"])
             calls += r["llm_calls"]
-            if expected and not version_matches(r, *expected):
+            if expected and expected_profile.get("routing_mode", "off") != "off":
+                from evals.routing import verify_calls, metrics
+                versions = dict.fromkeys(("local", "cloud", "router"), expected[1])
+                verify_calls(r, expected_profile, versions)
+                metrics([r], [scenario], expected_profile["routing_mode"])
+            elif expected and not version_matches(r, *expected):
                 print(f"[FAIL] llm_calls_model_version {r['trace_id']}")
                 r["ok"] = False
             mark = "ok " if r["ok"] else "FAIL"

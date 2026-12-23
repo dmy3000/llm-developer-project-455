@@ -7,6 +7,8 @@
 """
 from __future__ import annotations
 
+import re
+
 from pydantic import AliasChoices, BaseModel, Field
 
 READ_AGENTS = ("data", "ops", "kb")
@@ -125,6 +127,16 @@ def build_planner(*, transfer=False, profile=False):
 
     prompt = PROFILE_RULE if profile else TRANSFER_RULE if transfer else PLANNER_PROMPT
     return llm.build_agent("планировщик", prompt, output_type=Plan)
+
+
+def needs_limit_card(message: str) -> bool:
+    """Отдельный вопрос без карты и периода не определяет нужный лимит."""
+    text = " ".join(message.casefold().replace("ё", "е").split()).strip(" ?!.")
+    return bool(re.fullmatch(
+        r"(?:(?:подскажите|покажи|скажи|узнать|проверить|хочу узнать|како[йв]|какие) )*"
+        r"(?:(?:у меня|мой|мои|текущий) )*"
+        r"лимит(?:ы)?(?: (?:на )?перевод(?:ы|ов)?)?(?: (?:по карте|у меня|на карте))?",
+        text))
 
 
 def gate(plan: Plan, *, intent: str = "request") -> tuple[Plan, list[str]]:

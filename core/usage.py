@@ -16,7 +16,7 @@ def record(values: tuple) -> None:
 
 def for_trace(trace_id: str) -> list[dict]:
     return db.fetchall(
-        "select trace_id, agent, provider, model, model_version, input_tokens, output_tokens from llm_calls"
+        "select trace_id, agent, provider, model, model_version, input_tokens, output_tokens, latency_ms from llm_calls"
         " where trace_id=%s order by id", (trace_id,),
     )
 

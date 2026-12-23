@@ -53,9 +53,11 @@ def _unsupported(response):
             and "invalid schema" not in text)
 
 
-async def guided_chat(messages: list[dict], schema: dict, *, on_generation=None, normalize=None) -> dict:
+async def guided_chat(messages: list[dict], schema: dict, *, on_generation=None, normalize=None,
+                      model=None, strict=False) -> dict:
     base, key, _ = _client_config()
-    model = os.getenv("LLM_LOCAL_MODEL", "").strip()
+    if model is None:
+        model = os.getenv("LLM_LOCAL_MODEL", "").strip()
     if not model or not base:
         raise ValueError("Не задана локальная модель или адрес")
     payload = dict(model=model, messages=messages, temperature=config.LLM_TEMPERATURE,
@@ -67,7 +69,7 @@ async def guided_chat(messages: list[dict], schema: dict, *, on_generation=None,
         start = time.monotonic()
         response = await client.post(url, json=payload)
         fallback = _unsupported(response)
-        if fallback:
+        if fallback and not strict:
             del payload["response_format"]
             payload["messages"] = [*messages, {"role": "user", "content":
                 "Верни только JSON по схеме " + json.dumps(schema, ensure_ascii=False)}]

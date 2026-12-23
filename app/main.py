@@ -121,7 +121,8 @@ async def chat(request: Request) -> StreamingResponse:
     async def run() -> None:
         try:
             async with session.turn() as trace_id:
-                if _eval_request(request):
+                evaluating = _eval_request(request)
+                if evaluating:
                     session.kb_searches = []
 
                 async def emit(event: dict) -> None:
@@ -134,6 +135,11 @@ async def chat(request: Request) -> StreamingResponse:
                         await orchestrator.run_turn(session, message, emit)
                     else:
                         await orchestrator.run_turn(session, message, emit, pending_id=pending_id)
+                    if evaluating:
+                        from inference.providers import route_evidence
+                        decision = route_evidence(trace_id)
+                        if decision:
+                            await emit({"type": "routing", "decision": decision})
                 except PoolUnavailable:
                     await emit({"type": "error", "detail": "Все модели временно недоступны."})
                 except Exception as exc:

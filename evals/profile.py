@@ -6,14 +6,21 @@ from pathlib import Path
 from core import config
 from evals import runnerlib as rl
 from evals.battery import source_version
-from inference import PROVIDERS
+from inference import PROVIDERS, router
 
 
 def profile():
     from inference.guided import _client_config, ENABLED
 
     local = next((p for p in PROVIDERS if p.name == "local"), None)
+    settings = {}
+    if router.mode() != "off":
+        settings["thresholds_sha256"] = hashlib.sha256(
+            (config.ROOT / "evals/thresholds.json").read_bytes()).hexdigest()
+        settings.update(router_model=router.model_name(), endpoints={
+            p.name: hashlib.sha256(str(p.client.base_url).encode()).hexdigest() for p in PROVIDERS})
     return {
+        **settings,
         "source_version": source_version(),
         "providers": [p.describe() for p in PROVIDERS],
         "stack": _client_config()[2] if local else None,
@@ -41,6 +48,12 @@ async def verified_profile(c):
             matches = [m for m in response.json()["data"] if m["id"] == local.model]
             if len(matches) != 1 or not matches[0].get("quantization"):
                 raise rl.InvalidRun("Не подтверждён квант модели LM Studio")
+            if "router_model" in expected:
+                routers = [m for m in response.json()["data"] if m["id"] == expected["router_model"]]
+                if len(routers) != 1:
+                    raise rl.InvalidRun("Не подтверждена малая модель")
+                expected["router_quantization"] = routers[0].get("quantization")
+                expected["router_ctx"] = routers[0].get("loaded_context_length")
             expected["quantization"] = matches[0]["quantization"]
             if matches[0].get("loaded_context_length"):
                 expected["num_ctx"] = matches[0]["loaded_context_length"]
@@ -60,9 +73,16 @@ def compare(previous, current, expected_id, vary):
         raise rl.InvalidRun("Предшественник не совпадает с заданным run_id")
     old = manifest["profile"]
     changed = {key for key in old.keys() | current.keys() if old.get(key) != current.get(key)}
-    changed.discard("source_version")
+    if vary == "routing_mode":
+        from evals.run_evals import git_rev
+        if (manifest["git_rev"] != git_rev() or old.get("routing_mode") != "rule"
+                or current.get("routing_mode") != "prompt"):
+            raise rl.InvalidRun("Нужна пара rule → prompt на одной ревизии")
+    else:
+        changed.discard("source_version")
     if changed != ({vary} if vary else set()):
         raise rl.InvalidRun("Несопоставимые профили эксперимента")
-    return {"run_id": expected_id, "metrics_sha256": manifest["metrics_sha256"],
+    paired = {"rule_tracks": {r["id"]: r["route"]["track"] for r in rows}} if vary == "routing_mode" else {}
+    return {**paired, "run_id": expected_id, "metrics_sha256": manifest["metrics_sha256"],
             "tool_calls": sum(row["tool_calls"] for row in rows),
             "metrics": metrics, "failed": sorted(row["id"] for row in rows if not row["ok"])}

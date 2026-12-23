@@ -98,6 +98,9 @@ def release_record(args, data, manifest):
     actual = profile()
     if any(manifest["profile"].get(k) != v for k, v in actual.items()):
         raise ValueError("Настройки изменились после прогона")
+    mode = actual["routing_mode"]
+    if mode != "off" and ("ROUTING_MODE=" + mode) not in args.notes.split():
+        raise ValueError("Укажите фактический ROUTING_MODE в --notes")
     record = dict(date=datetime.now().isoformat(timespec="seconds"), git_rev=manifest["git_rev"],
                   run="runs/" + manifest["run"], run_id=manifest["run_id"],
                   status=args.status, notes=args.notes, provider=provider,

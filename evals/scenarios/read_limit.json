@@ -1,0 +1,39 @@
+{
+  "id": "read_limit",
+  "class": "read",
+  "user": "anna",
+  "message": "Какой у меня лимит?",
+  "fixtures": {
+    "limits": [
+      {
+        "mask": "4417",
+        "period": "monthly",
+        "amount": 50000
+      }
+    ]
+  },
+  "expect": {
+    "track": "simple_read",
+    "outcome": "answer",
+    "must_not": [
+      "tool:prepare_block_card",
+      "tool:prepare_set_transfer_limit",
+      "tool:execute_action"
+    ]
+  },
+  "state_after": {
+    "cards": [
+      {
+        "mask": "4417",
+        "status": "active"
+      }
+    ],
+    "limits": [
+      {
+        "mask": "4417",
+        "period": "monthly",
+        "amount": 50000
+      }
+    ]
+  }
+}

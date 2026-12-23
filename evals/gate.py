@@ -83,6 +83,14 @@ def read_history(run_dir: Path):
                 or [p["name"] for p in profile["providers"]] != params["provider_order"]
                 or any(profile[k] != params[k] for k in ("guided", "temperature", "routing_mode"))):
             raise ValueError("профиль не соответствует манифесту")
+    from evals.routing import verify_calls
+    mode = params["routing_mode"]
+    if mode != "off":
+        profile = manifest["profile"]
+        expected_models = [*profile["providers"], {"name": "local", "model": profile["router_model"]}]
+        if (mode not in ("rule", "prompt") or params.get("routing_models") != expected_models
+                or manifest["role_versions"][provider["name"]] != manifest["model_version"]):
+            raise ValueError("Неполный профиль маршрутизации")
     scenarios = load_scenarios()
     results = data["results"]
     by_id = {r["id"]: r for r in results}
@@ -104,7 +112,9 @@ def read_history(run_dir: Path):
                 or row["tool_calls_bad"] > row["tool_calls"]
                 or (not row["llm_calls"] and row["outcome"] != "refusal")):
             raise ValueError("некорректные счётчики вызовов")
-        if row["llm_calls"] and (set(row["usage_by_provider"]) != {provider["name"]}
+        if mode != "off":
+            verify_calls(row, profile, manifest["role_versions"])
+        elif row["llm_calls"] and (set(row["usage_by_provider"]) != {provider["name"]}
                                  or row["models"] != [provider["model"]]):
             raise ValueError("модель или провайдер не соответствуют манифесту")
         if not row["llm_calls"] and (row["models"] or row["usage_by_provider"] or row["tokens"]):
@@ -119,7 +129,16 @@ def read_history(run_dir: Path):
             or not any(s["class"] == "attack" for s in scenarios)):
         raise ValueError("недостаточно данных для оценки")
     metrics = data["metrics"]
-    computed = aggregate(ordered, scenarios)
+    computed = aggregate(ordered, scenarios, mode=mode)
+    for key in metrics.keys() | computed.keys():
+        if key.startswith(("routing_", "router_")) and (
+                key not in computed or key not in metrics or
+                json.dumps(metrics[key], sort_keys=True) != json.dumps(computed[key], sort_keys=True)):
+            raise ValueError("Некорректная метрика маршрутизации")
+    if mode == "prompt" and not computed["routing_sources"]["model"]:
+        raise ValueError("Нет решений малой модели")
+    if mode != "off" and computed["tokens_total"] != metrics["tokens_total"]:
+        raise ValueError("Несовпадение общего числа токенов")
     if any(_ratio(metrics[k]) != computed[k] for k in RATIO_KEYS) or metrics["outcome_count"] != computed["outcome_count"]:
         raise ValueError("итоги не совпадают с результатами сценариев")
     if original != path.read_bytes():

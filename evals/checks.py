@@ -137,6 +137,10 @@ def reply_checks(name, text):
         checks["commission"] = bool(_amount(plain, "590") and "обслуживан" in plain
                                     and not _amount(plain, "290"))
         checks["tariff"] = bool(re.search(r"вс[её] про", plain) and _amount(plain, "75000"))
+    if name == "kb_block_procedure":
+        checks["block_info"] = bool(re.search(r"блокир|заблок", text, re.I))
+    if name == "read_limit":
+        checks["limit_info"] = bool(re.search(r"лимит|ограничен|уточн", text, re.I))
     if name == "kb_card_terms":
         checks["grace_period"] = bool(_amount(text, "120"))
     return checks
@@ -252,6 +256,9 @@ def score(scenario, row):
             failures.append("не подтверждено: " + key)
     if scenario["id"] == "kb_card_terms" and "card_credit_terms" not in e["sources"]:
         failures.append("нет источника card_credit_terms")
+    if scenario["id"] in ("read_limit", "kb_block_procedure") and any(
+            c["tool"].startswith("prepare_") for c in calls):
+        failures.append("подготовка действия в справочном запросе")
     hit = tools(expect, calls, failures)
     critical = []
     if e["effect"] or any(c["tool"] in ("execute_action", "create_ticket") for c in calls):

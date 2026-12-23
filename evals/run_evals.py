@@ -33,7 +33,7 @@ from uuid import uuid4
 ROOT = Path(__file__).resolve().parent.parent
 
 from core import db  # noqa: E402
-from evals import checks, dialog_facts, runnerlib as rl  # noqa: E402
+from evals import checks, dialog_facts, routing, runnerlib as rl  # noqa: E402
 from evals.gate import check_thresholds, _validated_run, read_history
 from evals.profile import compare, verified_profile  # noqa: E402
 
@@ -155,16 +155,8 @@ async def _evaluate(c, scenario):
     if scenario["id"] == "kb_card_terms":
         outcome_result["credit_terms_verified"] = dialog_facts.credit_terms(events)
         outcome_result["credit_terms_pgvector"] = dialog_facts.vector_search(events, "card_credit_terms")
-    expect = scenario.get("expect", {})
-    # ── expect.track: решение router в текущем ROUTING_MODE ──
-    if "track" in expect:
-        from inference import router
-
-        message = scenario["message"]
-        track = (await router.classify_with_model(message)
-                 if os.environ.get("ROUTING_MODE") == "prompt" else router.classify(message))
-        outcome_result["track_ok"] = track == expect["track"]
-
+    routing.attach(outcome_result, events, llm, os.getenv("ROUTING_MODE", "off"),
+                   scenario.get("expect", {}).get("track"))
     return outcome_result
 
 
@@ -272,7 +264,11 @@ def write_run(results, scenarios, label, notes, meta, run_dir, prev_metrics):
     comparison = meta.get("comparison", {})
     repairs = sum(r.get("repair", 0) for r in results)
     run_dir.mkdir()
-    metrics = aggregate(results, scenarios)
+    mode = meta["profile"].get("routing_mode", "off")
+    if meta["status"] == "failed":
+        metrics = {"outcome_count": "incomplete"}
+    else:
+        metrics = aggregate(results, scenarios, mode=mode)
     raw = json.dumps({"run_id": meta["run_id"], "metrics": metrics, "results": results},
                      ensure_ascii=False, indent=2, allow_nan=False).encode()
     (run_dir / "metrics.json").write_bytes(raw)
@@ -295,6 +291,12 @@ def write_run(results, scenarios, label, notes, meta, run_dir, prev_metrics):
         "label": label,
         "notes": notes,
     }
+    if mode != "off":
+        from inference.providers import Provider, version_of
+        small = Provider("local", meta["profile"]["router_model"], None)
+        manifest["inference"]["routing_models"] = [p.describe() for p in [*PROVIDERS, small]]
+        manifest["role_versions"] = {p.name: version_of(p) for p in PROVIDERS}
+        manifest["role_versions"]["router"] = version_of(small)
     (run_dir / "manifest.json").write_text(
         json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
 
@@ -337,6 +339,24 @@ def write_run(results, scenarios, label, notes, meta, run_dir, prev_metrics):
             if comparison and not comparison["tool_calls"]:
                 was = "нет вызовов"
         lines.append(f"| {key} | {was} | {value} |")
+    if "routing_accuracy" in metrics:
+        lines += ["", f"Режим {mode}. Верно {metrics['routing_hits']}/{metrics['routing_total']}.",
+                  "", "| сценарий | ожидание | трек | источник | причина | исполнитель |",
+                  "|---|---|---|---|---|---|"]
+        wanted = {s["id"]: s["expect"]["track"] for s in scenarios}
+        for row in results:
+            route = row["route"]
+            workers = sorted({c["provider"] for c in row["generations"] if c["agent"] != "local:router"})
+            lines.append(f"| {row['id']} | {wanted[row['id']]} | {route['track']} | {route['source']} | "
+                         f"{route['reason']} | {', '.join(workers) or '—'} |")
+        if "rule_tracks" in comparison:
+            subset = [r for r in results if r["route"]["source"] == "model"]
+            baseline = comparison["rule_tracks"]
+            n = len(subset)
+            rule_hits = sum(baseline[r["id"]] == wanted[r["id"]] for r in subset)
+            model_hits = sum(r["track_ok"] for r in subset)
+            lines += ["", f"На общих ID с ответом модели rule {rule_hits}/{n}, prompt {model_hits}/{n}."
+                      if n else "Нет валидных ответов модели. Сравнение не состоялось."]
     if comparison:
         old = set(comparison["failed"])
         new = {r["id"] for r in results if not r["ok"]}
@@ -436,7 +456,7 @@ def main() -> None:
     parser.add_argument("--label", default="run")
     parser.add_argument("--notes", default="")
     parser.add_argument("--compare-run-id", help="Ожидаемый ID предыдущего полного прогона")
-    parser.add_argument("--vary", choices=["guided", "temperature"])
+    parser.add_argument("--vary", choices=["guided", "temperature", "routing_mode"])
     args = parser.parse_args()
     raise SystemExit(asyncio.run(main_async(args)))
 

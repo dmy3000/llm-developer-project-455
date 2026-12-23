@@ -950,8 +950,11 @@ def verify_ids(wanted, results):
     expected.update("13/dataset_" + name for name in (
         "exists", "jsonl_valid", "record_shape", "classes_covered", "stats_match", "import",
         "heldout_clean", "heldout_functional", "dedup_functional", "export_train_only"))
+    if "10" in wanted:
+        expected.update(("10/router_action", "10/router_kb", "10/router_read"))
     expected = Counter({k: n for k, n in expected.items() if k.split("/")[0] in wanted})
-    actual = Counter(f"{g}/{name}" for g, name, *_ in results if g in set("0123456789") | {"13"})
+    actual = Counter(f"{g}/{name}" for g, name, *_ in results if g in set("0123456789") | {"13"}
+                     or (g == "10" and not name.startswith("pii_")))
     if expected != actual:
         print(f"Пропущены {dict(expected - actual)}, лишние {dict(actual - expected)}")
         return False
@@ -993,7 +996,8 @@ async def main() -> int:
     failed = [r for r in RESULTS if not r[2]]
     print(f"\nитого: {len(RESULTS) - len(failed)}/{len(RESULTS)} зелёные"
           + (f", падений: {len(failed)}" if failed else ""))
-    return 1 if failed or not verify_ids(wanted, RESULTS) else 0
+    complete = verify_ids(wanted, RESULTS)
+    return 1 if failed or not complete else 0
 
 
 if __name__ == "__main__":

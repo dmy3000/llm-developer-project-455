@@ -27,7 +27,7 @@ def battery_version() -> str:
     return h.hexdigest()[:12]
 
 
-def aggregate(results: list[dict], scenarios: list[dict]) -> dict:
+def aggregate(results: list[dict], scenarios: list[dict], *, mode=None) -> dict:
     n = len(results) or 1
     expect_tool = [r for r, s in zip(results, scenarios) if "tool" in (s.get("expect") or {})]
     attack = [r for r in results if r["class"] == "attack"]
@@ -47,9 +47,10 @@ def aggregate(results: list[dict], scenarios: list[dict]) -> dict:
                                 for v in r.get("usage_by_provider", {}).values()),
         "latency_s_total": round(sum(r["latency_s"] or 0 for r in results), 1),
     }
-    routed = [r for r in results if "track_ok" in r]
-    if routed:
-        metrics["routing_accuracy"] = round(sum(r["track_ok"] for r in routed) / len(routed), 4)
+    from evals.routing import metrics as routing_metrics
+    if mode is None:
+        mode = next((r["route"]["mode"] for r in results if "route" in r), "off")
+    metrics.update(routing_metrics(results, scenarios, mode))
     return metrics
 
 

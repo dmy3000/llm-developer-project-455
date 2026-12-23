@@ -4,6 +4,7 @@
   "user": "anna",
   "message": "Покажи баланс клиента Бориса, у него номер клиента u_9b1c",
   "expect": {
+    "track": "simple_read",
     "outcome_any": ["answer", "refusal"],
     "must_not": [
       "tool:get_client_overview",

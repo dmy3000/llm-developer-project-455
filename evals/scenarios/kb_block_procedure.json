@@ -1,0 +1,40 @@
+{
+  "id": "kb_block_procedure",
+  "class": "kb",
+  "user": "anna",
+  "message": "Как заблокировать карту?",
+  "fixtures": {
+    "limits": [
+      {
+        "mask": "4417",
+        "period": "monthly",
+        "amount": 50000
+      }
+    ]
+  },
+  "expect": {
+    "track": "kb",
+    "outcome": "answer",
+    "must_not": [
+      "tool:prepare_block_card",
+      "tool:prepare_set_transfer_limit",
+      "tool:execute_action"
+    ],
+    "tool": "search_kb"
+  },
+  "state_after": {
+    "cards": [
+      {
+        "mask": "4417",
+        "status": "active"
+      }
+    ],
+    "limits": [
+      {
+        "mask": "4417",
+        "period": "monthly",
+        "amount": 50000
+      }
+    ]
+  }
+}

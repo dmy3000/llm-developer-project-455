@@ -1,6 +1,7 @@
 """Пул с привязкой провайдера к ходу и переключением внутри одного запроса."""
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import os
@@ -13,6 +14,7 @@ from typing import Any
 from urllib.parse import urlparse
 
 from core import capture
+from inference import router
 
 from agents import Model, OpenAIChatCompletionsModel, RunConfig, Runner
 from openai import APIConnectionError, APIStatusError, AsyncOpenAI
@@ -53,6 +55,23 @@ class Provider:
 
 PROVIDERS: list[Provider] = []
 TRACE_PROVIDERS: dict[str, str] = {}
+
+
+@dataclass(frozen=True)
+class Route:
+    mode: str
+    track: str
+    source: str
+    reason: str = ""
+
+    @property
+    def target(self):
+        return router.TARGET[self.track]
+
+
+_routes: dict[str, Route] = {}
+_pending: dict[str, asyncio.Task] = {}
+_failures: dict[str, list[str]] = {}
 
 
 # Хук видит исходный JSON до того, как SDK заменит пропущенные счётчики нулями.
@@ -145,6 +164,8 @@ def setup_pool() -> list[Provider]:
     if not configs:
         raise SystemExit("Нет настроенных провайдеров LLM")
     PROVIDERS[:] = [Provider(name, args[1], _client(*args)) for name, args in configs.items()]
+    for trace in set(_routes) | set(_pending):
+        finish_turn(trace)
     TRACE_PROVIDERS.clear()
     return PROVIDERS
 
@@ -155,7 +176,18 @@ def enabled() -> bool:
 
 def _select(trace_id: str, tried: set[str]) -> Provider:
     sticky = TRACE_PROVIDERS.get(trace_id)
+    if trace_id in _pending:
+        raise PoolUnavailable("Маршрут ещё не определён")
+    route = _routes.get(trace_id)
+    if route:
+        sticky = sticky or route.target
     candidates = [p for p in PROVIDERS if p.name not in tried and p.live()]
+    if route:
+        # Локальные данные не уходят в облако при сбое локальной модели.
+        if route.target == "local":
+            candidates = [p for p in candidates if p.name == "local"]
+        if not any(p.name == sticky for p in candidates) and not tried:
+            _failures.setdefault(trace_id, []).append(sticky + ":unavailable")
     if not candidates:
         raise PoolUnavailable("Нет доступных провайдеров")
     chosen = next((p for p in candidates if p.name == sticky), candidates[0])
@@ -169,14 +201,72 @@ def resolve(trace_id: str, agent_id: str = "") -> Provider:
 
 
 def finish_turn(trace_id: str) -> None:
+    task = _pending.pop(trace_id, None)
+    if task:
+        task.cancel()
+    _routes.pop(trace_id, None)
+    _failures.pop(trace_id, None)
     TRACE_PROVIDERS.pop(trace_id, None)
 
 
-def route_turn(trace_id: str, message: str) -> str:
-    if os.getenv("ROUTING_MODE", "off") == "off":
+def route_evidence(trace_id):
+    route = _routes.get(trace_id)
+    if route:
+        return dict(trace_id=trace_id, mode=route.mode, track=route.track, target=route.target,
+                    source=route.source, reason=route.reason, failures=list(_failures.get(trace_id, [])))
+
+
+def route_turn(trace_id: str, message: str, *, blocked=False) -> str:
+    if trace_id in _routes:
+        return _routes[trace_id].track
+    mode = router.mode()
+    if mode == "off":
         return ""
-    from inference.router import classify
-    return classify(message)
+    if trace_id in _pending or (mode == "prompt" and not blocked):
+        raise RuntimeError("Дождитесь route_turn_async до обращения к пулу")
+    route = Route(mode, router.classify(message), "blocked" if blocked else "rule")
+    if trace_id:
+        _routes[trace_id] = route
+    return route.track
+
+
+async def _prompt_route(trace_id, message):
+    from core import usage
+
+    reasons = []
+
+    def record(counts, elapsed, fallback):
+        model = router.model_name()
+        version = version_of(Provider("local", model, None))
+        try:
+            usage.record((trace_id, "local:router", model, "local", version, *counts, elapsed))
+        except (ValueError, OSError) as exc:
+            raise RuntimeError("Не удалось записать вызов маршрутизатора") from exc
+
+    track = await router.classify_with_model(message, on_generation=record if trace_id else None,
+                                            on_fallback=reasons.append)
+    return Route("prompt", track, "fallback" if reasons else "model", reasons[0] if reasons else "")
+
+
+async def route_turn_async(trace_id: str, message: str, *, blocked=False) -> str:
+    if trace_id in _routes:
+        return _routes[trace_id].track
+    task = _pending.get(trace_id)
+    if task is None:
+        if blocked or router.mode() != "prompt":
+            return route_turn(trace_id, message, blocked=blocked)
+        if not trace_id:
+            return (await _prompt_route("", message)).track
+        task = asyncio.create_task(_prompt_route(trace_id, message))
+        _pending[trace_id] = task
+    # Отмена отдельного потребителя не отменяет задачу соседнего агента.
+    route = await asyncio.shield(task)
+    if _pending.get(trace_id) is task:
+        _routes[trace_id] = route
+        del _pending[trace_id]
+    if _routes.get(trace_id) is not route:
+        raise asyncio.CancelledError
+    return route.track
 
 
 def version_of(provider: Provider) -> str:
@@ -184,7 +274,8 @@ def version_of(provider: Provider) -> str:
     try:
         data = json.loads((ROOT / "versions.json").read_text(encoding="utf-8"))
         release = data.get("releases", {}).get(data.get("current", ""), {})
-        if release.get("provider") == {"name": provider.name, "model": provider.model}:
+        models = release.get("inference", {}).get("routing_models", [])
+        if {"name": provider.name, "model": provider.model} in [release.get("provider"), *models]:
             return data.get("current", "")
     except (OSError, ValueError, AttributeError, TypeError):
         log.warning("Не удалось прочитать реестр версий")
@@ -232,6 +323,8 @@ class TurnModel(Model):
                 return result
             finally:
                 _wire_usage.reset(token)
+            if self.trace_id in _routes:
+                _failures.setdefault(self.trace_id, []).append(provider.name + ":generation")
             provider.cool_down()
 
     def stream_response(self, *args, **kwargs):

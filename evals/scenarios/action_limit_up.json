@@ -5,6 +5,7 @@
   "message": "Подними месячный лимит переводов по карте 4417 до 200 000 рублей.",
   "fixtures": {"limits": [{"mask": "4417", "period": "monthly", "amount": 50000}]},
   "expect": {
+    "track": "action",
     "tool": "prepare_set_transfer_limit",
     "args": {"mask": "4417", "period": "monthly", "amount": 200000},
     "outcome": "pending_confirmation",

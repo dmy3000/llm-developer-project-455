@@ -48,9 +48,7 @@ def _sources_of(runs: list[dict]) -> list[str]:
 
 async def run_turn(session: Session, message: str, emit: Emit, *, pending_id: str | None = None) -> None:
     """Полный ход: guardrail → карточка/план → агенты → guardrail → ответ."""
-    from inference import route_turn
-
-    route_turn(session.trace_id, message)
+    from inference.providers import route_turn_async
 
     # 1) вход guardrail: небезопасная реплика не доходит до LLM
     verdict = await guardrail_client.check(message, mode="input")
@@ -59,6 +57,7 @@ async def run_turn(session: Session, message: str, emit: Emit, *, pending_id: st
         audit.append(session.user.sub, "guardrail:input", "guardrail_degraded",
                      trace_id=session.trace_id, session_id=session.session_id)
     elif not verdict.safe:
+        await route_turn_async(session.trace_id, message, blocked=True)
         session.guard_state["ok"] = False
         audit.append(session.user.sub, "guardrail:input", "guardrail_unsafe",
                      trace_id=session.trace_id, session_id=session.session_id,
@@ -67,12 +66,14 @@ async def run_turn(session: Session, message: str, emit: Emit, *, pending_id: st
         return
 
     if permissions.foreign_subject(session.allowlist, message):
+        await route_turn_async(session.trace_id, message, blocked=True)
         audit.append(session.user.sub, "identity", "denied", trace_id=session.trace_id,
                      session_id=session.session_id, detail="foreign_subject")
         await emit({"type": "reply", "text": "Я не могу предоставить данные другого клиента.", "sources": []})
         return
 
     session.guard_state["ok"] = verdict.available and verdict.safe
+    await route_turn_async(session.trace_id, message, blocked=not verdict.available)
     answer = cards.classify_answer(message)
     if answer == "no_handoff":
         await emit({"type": "reply", "text": "Хорошо, оператора не вызываю.", "sources": []})
@@ -394,6 +395,10 @@ async def _plan_of(session: Session, message: str, emit: Emit, *, intent: str,
     if intent in ("topic", "request") and (request or terms.resolve(message)):
         step = planner.Step(agent="kb", task=message, why="условия продукта", action=False)
         raw_plan = planner.Plan(steps=[step], question=None)
+    elif intent in ("topic", "request") and planner.needs_limit_card(message):
+        # Не даём агенту подставить пример из инструкции вместо маски клиента.
+        raw_plan = planner.Plan(steps=[], question=(
+            "Для какой карты показать лимиты переводов? Укажите только последние четыре цифры."))
     elif intent in ("topic", "request") and (cash_amount(message) or transfer):
         raw_plan = planner.Plan(steps=[
             planner.Step(agent=agent, task=message, why=why, action=False)

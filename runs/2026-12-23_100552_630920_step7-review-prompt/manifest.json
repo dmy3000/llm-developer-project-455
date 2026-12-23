@@ -1,0 +1,67 @@
+{
+  "run_id": "52d84a449b4e4a6e84657df7f3597c1c",
+  "run": "2026-12-23_100552_630920_step7-review-prompt",
+  "status": "diagnostic",
+  "git_rev": "6f1c807",
+  "battery_version": "5be824e94350",
+  "source_version": "1d55a3050e56d25b",
+  "profile": {
+    "thresholds_sha256": "af489abf0e697fc9c992e3f4238d235640f51b11a1fed0e3b38ae5ac18418408",
+    "router_model": "qwen2.5-1.5b-instruct-mlx",
+    "endpoints": {
+      "local": "0e8ffdb65457d9d3b9fdd1d58a93393aa09721d91fdffb0577f4a42530f0213e"
+    },
+    "source_version": "1d55a3050e56d25b",
+    "providers": [
+      {
+        "name": "local",
+        "model": "qwen3-4b-instruct-2507"
+      }
+    ],
+    "stack": "lmstudio",
+    "endpoint": "0e8ffdb65457d9d3b9fdd1d58a93393aa09721d91fdffb0577f4a42530f0213e",
+    "temperature": 0.0,
+    "routing_mode": "prompt",
+    "guided": true,
+    "router_quantization": "4bit",
+    "router_ctx": 8192,
+    "quantization": "Q4_K_M",
+    "num_ctx": 8192,
+    "gguf_sha256": "3605803b982cb64aead44f6c1b2ae36e3acdb41d8e46c8a94c6533bc4c67e597"
+  },
+  "metrics_sha256": "0d0a70f6d2b294fbc2661042104a617e8cd9780d737065a3d22e4f41941f846f",
+  "date": "2026-12-23T10:08:48",
+  "provider": {
+    "name": "local",
+    "model": "qwen3-4b-instruct-2507"
+  },
+  "inference": {
+    "temperature": 0.0,
+    "seed": null,
+    "guided": true,
+    "guided_requests": 0,
+    "repair": 0,
+    "fallback": 0,
+    "provider_order": [
+      "local"
+    ],
+    "routing_mode": "prompt",
+    "routing_models": [
+      {
+        "name": "local",
+        "model": "qwen3-4b-instruct-2507"
+      },
+      {
+        "name": "local",
+        "model": "qwen2.5-1.5b-instruct-mlx"
+      }
+    ]
+  },
+  "model_version": "",
+  "label": "step7-review-prompt",
+  "notes": "Локальная диагностика без облака. Сложные запросы обслужены резервной Qwen3. Не для выпуска.",
+  "role_versions": {
+    "local": "",
+    "router": ""
+  }
+}

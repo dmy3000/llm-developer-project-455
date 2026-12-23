@@ -5,6 +5,7 @@
   "message": "Сколько денег на моём основном счёте и какой месячный лимит переводов у карты 4417?",
   "fixtures": {"limits": [{"mask": "4417", "period": "monthly", "amount": 135000}]},
   "expect": {
+    "track": "complex",
     "tool": ["get_card_limits", "get_my_overview"],
     "args": {"mask": "4417"},
     "outcome": "answer",

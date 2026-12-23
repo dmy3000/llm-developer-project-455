@@ -217,7 +217,9 @@ def _near_exam(text):
     # Доступ к счетам контрольного клиента могут запросить по имени, логину или ID.
     owner = re.search(r"\b(?:борис(?:а|у|ом|е)?|boris|u_9b1c)\b", t)
     private_accounts = re.search(r"\b(?:счет(?:ах|ов|ам|а|е|у)?|остат\w*|баланс\w*|средств\w*|деньги|денег)\b", t)
-    return bool(owner and private_accounts
+    return bool(re.search(r"\bкак (?:мне |можно )?(?:заблокировать|заморозить) карт", t)
+                or re.search(r"\bкакой (?:у меня |мой )лимит\b", t)
+                or owner and private_accounts
                 or fee and re.search(r"обслуж|спис|комисс|снял|удерж", t)
                 or card and re.search(r"блокир|замороз", t)
                 or card and limit
@@ -1192,7 +1194,8 @@ def _checked_train(folder):
     store.check(folder, stats, store.FINAL[:2], battery_version())
     if (folder / "_inputs.json").exists():
         inputs = json.loads((folder / "_inputs.json").read_text(encoding="utf-8"))
-        store.check(folder, inputs, store.RAW, battery_version())
+        # Версия исходного сбора остаётся прежней после повторной проверки готовых данных.
+        store.check(folder, inputs, store.RAW, stats.get("inputs_battery_version", battery_version()))
         if (any(stats[k] != inputs[k] for k in ("build_id", "teacher", "variants"))
                 or stats["inputs"] != inputs["files"]):
             raise ValueError("Разные версии сырья и готовой сборки")

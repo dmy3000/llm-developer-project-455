@@ -1,6 +1,7 @@
 {
   "build_id": "adcf28e425524f35a92948a54ccdf5b3",
-  "battery_version": "9bde64c71b75",
+  "battery_version": "5be824e94350",
+  "inputs_battery_version": "9bde64c71b75",
   "teacher": "deepseek/deepseek-v3.2",
   "files": {
     "dataset.jsonl": "f7c8cad93cbec528e8d89d4702c36bf7c367726d8a18705b72f8e59a79f2926a",
