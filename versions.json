@@ -1,5 +1,5 @@
 {
-  "current": "v0.2",
+  "current": "v0.1",
   "models": {
     "qwen3-4b-instruct-2507": {
       "file": "Qwen3-4B-Instruct-2507-Q4_K_M.gguf",
@@ -68,5 +68,12 @@
       }
     }
   },
-  "_comment": "Заполняется scripts/release.py (выпуск). current — выпущенная версия; models — GGUF вне git с sha256; releases — версия = модель + промпты (git rev) + параметры инференса + прогон-доказательство."
+  "_comment": "Заполняется scripts/release.py (выпуск). current — выпущенная версия; models — GGUF вне git с sha256; releases — версия = модель + промпты (git rev) + параметры инференса + прогон-доказательство.",
+  "_rollbacks": [
+    {
+      "date": "2026-12-23T09:26:53",
+      "from": "v0.2",
+      "to": "v0.1"
+    }
+  ]
 }
