@@ -218,7 +218,10 @@ def test_matrix_503_active_card(monkeypatch):
 def test_gate_rejects_stale_and_empty_history(artifact, tmp_path):
     from evals import gate, checks, battery
     rows, check = artifact
-    assert check(lambda m,d: m.update(source_version="old")) == "fail"
+    def old_revision(manifest, data):
+        manifest["source_version"] = manifest["profile"]["source_version"] = "old"
+
+    assert check(old_revision) == "fail"
     assert gate.read_history(tmp_path)[0]["source_version"] == "old"
     for row, scenario in zip(rows, battery.load_scenarios(), strict=True):
         row["evidence"]["calls"] = []

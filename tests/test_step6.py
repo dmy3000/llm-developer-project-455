@@ -51,6 +51,11 @@ def repo(tmp_path, monkeypatch):
     release.git("add", "versions.json")
     release.git("commit", "-m", "Initialize test repository")
 
+    from evals.pii_check import verified, notes
+    monkeypatch.setattr("services.store.clients_all_names", lambda: ["Анна", "Борис"])
+    monkeypatch.setenv("ANONYMIZE_CLOUD", "1")
+    pii = verified()
+
     def build(local=True, red=False):
         from evals.profile import profile
         monkeypatch.setenv("LLM_PROVIDER_ORDER", "local,cloud" if local else "cloud,local")
@@ -69,11 +74,11 @@ def repo(tmp_path, monkeypatch):
         if red:
             miss(next(r for r in rows if r["tool_calls"]), "schema_validity")
         uid = ("a" if local else "b") * 32
-        raw = json.dumps(dict(run_id=uid, results=rows, metrics=battery.aggregate(rows, cases))).encode()
+        raw = json.dumps(dict(pii=pii, run_id=uid, results=rows, metrics=battery.aggregate(rows, cases))).encode()
         meta = dict(git_rev=release.git_rev(), run_id=uid, run=path.name, profile=current,
                     status="completed", provider=prov, battery_version=battery.battery_version(),
                     source_version=battery.source_version(), metrics_sha256=hashlib.sha256(raw).hexdigest(),
-                    inference=dict(provider_order=[p.name for p in pool], guided=current["guided"],
+                    inference=dict(pii=pii, anonymize_cloud=True, provider_order=[p.name for p in pool], guided=current["guided"],
                                    routing_mode="off", temperature=current["temperature"], seed=None))
         (path / "manifest.json").write_text(json.dumps(meta))
         (path / "metrics.json").write_bytes(raw)
@@ -81,7 +86,7 @@ def repo(tmp_path, monkeypatch):
         release.RUNS_LAST.unlink(missing_ok=True)
         release.RUNS_LAST.symlink_to(path.name)
         return SimpleNamespace(local=local, version="v0.2" if local else "v0.1",
-                               status="candidate" if local else "baseline", launch_args="", notes="")
+                               status="candidate" if local else "baseline", launch_args="", notes="ANONYMIZE_CLOUD=1 " + notes(pii))
     return build
 
 

@@ -44,6 +44,13 @@ def _validated_run(run_dir: Path):
     manifest, metrics, ordered = read_history(run_dir)
     if manifest.get("source_version") != source_version():
         raise ValueError("изменилась версия исходников")
+    from evals.pii_check import verified
+    params = manifest["inference"]
+    protected = True if "cloud" in params["provider_order"] else None
+    if (params["anonymize_cloud"] is not protected
+            or manifest["profile"]["anonymize_cloud"] is not protected
+            or params["pii"] != verified()):
+        raise ValueError("Не подтверждена защита PII")
     if not any(r["tool_calls"] for r in ordered):
         raise ValueError("нет вызовов для оценки схемы")
     return manifest, metrics, ordered
@@ -71,6 +78,8 @@ def read_history(run_dir: Path):
         raise ValueError("изменилась версия батареи")
     provider = manifest["provider"]
     params = manifest["inference"]
+    if data.get("pii") != params.get("pii"):
+        raise ValueError("Различаются свидетельства PII")
     if (not all(isinstance(v, str) and v.strip() for v in (
             manifest["git_rev"], provider["name"], provider["model"]))
             or params["provider_order"][0] != provider["name"]
@@ -78,7 +87,7 @@ def read_history(run_dir: Path):
         raise ValueError("неполный манифест")
     if "profile" in manifest:
         profile = manifest["profile"]
-        if (profile["source_version"] != manifest["source_version"]
+        if (profile["source_version"] != manifest.get("source_version")
                 or profile["providers"][0] != provider
                 or [p["name"] for p in profile["providers"]] != params["provider_order"]
                 or any(profile[k] != params[k] for k in ("guided", "temperature", "routing_mode"))):

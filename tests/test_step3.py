@@ -204,6 +204,12 @@ def artifact(tmp_path, monkeypatch):
                         inference=dict(provider_order=["local"], guided=False, routing_mode="off",
                                        temperature=0, seed=None))
         data = dict(run_id=manifest["run_id"], results=results[::-1], metrics=ev.aggregate(results, scenarios))
+        from evals.pii_check import verified
+        manifest["inference"].update(pii=verified(), anonymize_cloud=None)
+        data["pii"] = manifest["inference"]["pii"]
+        manifest["profile"] = dict(anonymize_cloud=None, source_version=manifest["source_version"],
+                                   providers=[manifest["provider"]], guided=False, temperature=0,
+                                   routing_mode="off")
         change(manifest, data)
         raw = json.dumps(data).encode()
         manifest["metrics_sha256"] = hashlib.sha256(raw).hexdigest()
@@ -276,6 +282,7 @@ def test_suggest(artifact, tmp_path, monkeypatch, first_miss, tool_floor):
         manifest["run"] = tmp_path.name
         manifest["provider"]["name"] = "cloud"
         manifest["inference"]["provider_order"] = ["cloud"]
+        manifest["profile"]["anonymize_cloud"] = manifest["inference"]["anonymize_cloud"] = True
         for r in data["results"]:
             r["usage_by_provider"] = {"cloud": {"incomplete": 0}}
 
@@ -425,6 +432,7 @@ def test_contradictory_balance(monkeypatch, text):
 def as_cloud(manifest, data):
     manifest["provider"]["name"] = "cloud"
     manifest["inference"]["provider_order"] = ["cloud"]
+    manifest["profile"]["anonymize_cloud"] = manifest["inference"]["anonymize_cloud"] = True
     for row in data["results"]:
         if row["llm_calls"]:
             row["usage_by_provider"] = {"cloud": {"incomplete": 0}}

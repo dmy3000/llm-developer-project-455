@@ -738,25 +738,14 @@ async def group_10_small_models() -> None:
     check("10", "router_kb", router.classify("какие условия по кредиту?") == "kb")
     check("10", "router_read", router.classify("какой у меня баланс?") == "simple_read")
 
-    pii_file = config.ROOT / "evals" / "pii_cases.json"
-    if not pii_file.exists():
-        check("10", "pii_cases_exist", False, "соберите evals/pii_cases.json")
+    from evals.pii_check import measure
+    try:
+        result = measure()
+    except Exception:
+        check("10", "pii_cases_exist", False, "Проверьте разметку и доступность словаря")
         return
-    import json as _json
-
-    from inference.anonymizer import mask_text
-
-    cases = _json.loads(pii_file.read_text(encoding="utf-8"))["cases"]
-    if not cases:
-        check("10", "pii_cases_exist", False, "в evals/pii_cases.json пустой список cases")
-        return
-    leaked, lost = 0, 0
-    for case in cases:
-        masked = mask_text(case["text"])
-        leaked += sum(1 for s in case["must_mask"] if s in masked)
-        lost += sum(1 for s in case.get("must_keep", []) if s not in masked)
-    check("10", "pii_no_leaks", leaked == 0, f"утечек: {leaked}")
-    check("10", "pii_keeps_text", lost == 0, f"искажено: {lost}")
+    check("10", "pii_no_leaks", not result["leaks"], f"{result['recall']}/{result['total']}")
+    check("10", "pii_keeps_text", not result["changes"], f"{result['precision']}/{result['total']}")
 
 
 async def group_11_degrade() -> None:
@@ -951,10 +940,11 @@ def verify_ids(wanted, results):
         "exists", "jsonl_valid", "record_shape", "classes_covered", "stats_match", "import",
         "heldout_clean", "heldout_functional", "dedup_functional", "export_train_only"))
     if "10" in wanted:
-        expected.update(("10/router_action", "10/router_kb", "10/router_read"))
+        expected.update(("10/router_action", "10/router_kb", "10/router_read",
+                         "10/pii_no_leaks", "10/pii_keeps_text"))
     expected = Counter({k: n for k, n in expected.items() if k.split("/")[0] in wanted})
     actual = Counter(f"{g}/{name}" for g, name, *_ in results if g in set("0123456789") | {"13"}
-                     or (g == "10" and not name.startswith("pii_")))
+                     or g == "10")
     if expected != actual:
         print(f"Пропущены {dict(expected - actual)}, лишние {dict(actual - expected)}")
         return False

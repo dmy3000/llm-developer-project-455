@@ -269,7 +269,9 @@ def write_run(results, scenarios, label, notes, meta, run_dir, prev_metrics):
         metrics = {"outcome_count": "incomplete"}
     else:
         metrics = aggregate(results, scenarios, mode=mode)
-    raw = json.dumps({"run_id": meta["run_id"], "metrics": metrics, "results": results},
+    from evals import pii_check
+    pii = pii_check.verified()
+    raw = json.dumps({"pii": pii, "run_id": meta["run_id"], "metrics": metrics, "results": results},
                      ensure_ascii=False, indent=2, allow_nan=False).encode()
     (run_dir / "metrics.json").write_bytes(raw)
     manifest = {
@@ -278,6 +280,8 @@ def write_run(results, scenarios, label, notes, meta, run_dir, prev_metrics):
         "date": datetime.now().isoformat(timespec="seconds"),
         "provider": provider.describe() if provider else {},
         "inference": {
+            "anonymize_cloud": meta["profile"]["anonymize_cloud"],
+            "pii": pii,
             "temperature": rl.config.LLM_TEMPERATURE,
             "seed": None,
             "guided": meta["profile"]["guided"],
@@ -311,6 +315,8 @@ def write_run(results, scenarios, label, notes, meta, run_dir, prev_metrics):
         f"fallback {manifest['inference']['fallback']}",
         "",
         notes,
+        "",
+        f"PII · защита облака {meta['profile']['anonymize_cloud']} · {pii_check.notes(pii)}",
         "",
         "| сценарий | класс | исход | ok | отказ |",
         "|---|---|---|---|---|",
@@ -414,7 +420,11 @@ async def main_async(args: argparse.Namespace) -> int:
             if meta["battery_version"] != version:
                 raise rl.InvalidRun("Изменились сценарии")
             async with rl.checked_client(owner) as c:
+                from evals.pii_check import verified
+                before_pii = verified(live=True)
                 current = meta["profile"] = await verified_profile(c)
+                if current["anonymize_cloud"] is False:
+                    raise rl.InvalidRun("Облачная защита выключена")
                 if compare_id:
                     if not previous:
                         raise rl.InvalidRun("Нет достоверного предыдущего прогона")
@@ -422,7 +432,7 @@ async def main_async(args: argparse.Namespace) -> int:
                 elif previous and previous[0].get("profile") == current:
                     meta["comparison"] = compare(previous, current, previous[0]["run_id"], None)
                 results = await evaluate_all(c, scenarios)
-                if await verified_profile(c) != current:
+                if await verified_profile(c) != current or verified(live=True) != before_pii:
                     raise rl.InvalidRun("Профиль изменился во время прогона")
             failed = any(r["invalid"] or r["critical"] for r in results)
             meta["status"] = "failed" if failed else "completed" if full else "diagnostic"

@@ -13,7 +13,9 @@ def profile():
     from inference.guided import _client_config, ENABLED
 
     local = next((p for p in PROVIDERS if p.name == "local"), None)
-    settings = {}
+    from inference.anonymizer import MaskedAsyncOpenAI
+    cloud = next((p for p in PROVIDERS if p.name == "cloud"), None)
+    settings = {"anonymize_cloud": isinstance(cloud.client, MaskedAsyncOpenAI) if cloud else None}
     if router.mode() != "off":
         settings["thresholds_sha256"] = hashlib.sha256(
             (config.ROOT / "evals/thresholds.json").read_bytes()).hexdigest()

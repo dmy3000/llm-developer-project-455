@@ -101,6 +101,14 @@ def release_record(args, data, manifest):
     mode = actual["routing_mode"]
     if mode != "off" and ("ROUTING_MODE=" + mode) not in args.notes.split():
         raise ValueError("Укажите фактический ROUTING_MODE в --notes")
+    from evals.pii_check import verified, notes
+    pii = verified(live=True)
+    required = [*notes(pii).split(), "ANONYMIZE_CLOUD=1"]
+    keys = {x.partition("=")[0] for x in required}
+    supplied = [x for x in args.notes.split() if x.partition("=")[0] in keys]
+    if (actual["anonymize_cloud"] is not True or manifest["inference"]["pii"] != pii
+            or sorted(supplied) != sorted(required)):
+        raise ValueError("Укажите подтверждённые режим и метрики PII")
     record = dict(date=datetime.now().isoformat(timespec="seconds"), git_rev=manifest["git_rev"],
                   run="runs/" + manifest["run"], run_id=manifest["run_id"],
                   status=args.status, notes=args.notes, provider=provider,

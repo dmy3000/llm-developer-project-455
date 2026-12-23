@@ -14,7 +14,7 @@ from typing import Any
 from urllib.parse import urlparse
 
 from core import capture
-from inference import router
+from inference import anonymizer, router
 
 from agents import Model, OpenAIChatCompletionsModel, RunConfig, Runner
 from openai import APIConnectionError, APIStatusError, AsyncOpenAI
@@ -108,6 +108,7 @@ class _CompletionClient(httpx.AsyncClient):
         self.expected_model = model
 
     async def send(self, request, **kwargs):
+        anonymizer.check_request(request.content)
         response = await super().send(request, **kwargs)
         if not response.is_success:
             return response
@@ -163,7 +164,13 @@ def setup_pool() -> list[Provider]:
         configs[name] = (url, model, key)
     if not configs:
         raise SystemExit("Нет настроенных провайдеров LLM")
-    PROVIDERS[:] = [Provider(name, args[1], _client(*args)) for name, args in configs.items()]
+    pool = []
+    for name, args in configs.items():
+        client = _client(*args)
+        if name == "cloud" and os.getenv("ANONYMIZE_CLOUD", "1") != "0":
+            client = anonymizer.MaskedAsyncOpenAI(client)
+        pool.append(Provider(name, args[1], client))
+    PROVIDERS[:] = pool
     for trace in set(_routes) | set(_pending):
         finish_turn(trace)
     TRACE_PROVIDERS.clear()
@@ -300,6 +307,7 @@ class TurnModel(Model):
             info = (self.trace_id, request_id, len(tried), provider.name)
             usage = []
             token = _wire_usage.set(usage)
+            marker = anonymizer.trace.set(self.trace_id)
             start = time.monotonic()
             try:
                 result = await adapter.get_response(*args, **kwargs)
@@ -322,6 +330,7 @@ class TurnModel(Model):
                         self.on_generation(provider, counts, elapsed)
                 return result
             finally:
+                anonymizer.trace.reset(marker)
                 _wire_usage.reset(token)
             if self.trace_id in _routes:
                 _failures.setdefault(self.trace_id, []).append(provider.name + ":generation")

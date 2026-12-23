@@ -193,7 +193,10 @@ def test_paired_profiles(monkeypatch):
 
 def test_smoke_ids():
     rows = [("10", "router_" + key, True, "") for key in ("action", "kb", "read")]
-    assert smoke.verify_ids({"10"}, rows + [("10", "pii_cases_exist", False, "")])
+    pii = [("10", key, True, "") for key in ("pii_no_leaks", "pii_keeps_text")]
+    assert smoke.verify_ids({"10"}, rows + pii)
+    for extra in ([], pii[:1]*2, pii + pii[:1], [("10", "pii_cases_exist", False, "")]):
+        assert not smoke.verify_ids({"10"}, rows + extra)
     for broken in ([], rows[1:], rows + rows[:1], rows + [("10", "group_crashed", False, "")]):
         assert not smoke.verify_ids({"10"}, broken)
 
@@ -239,7 +242,7 @@ def test_routed_gate_rechecks_integrity(mode, monkeypatch, tmp_path):
         routing.attach(row, [dict(type="routing", trace_id=row["trace_id"], decision=route)], calls, mode, track)
         rows.append(row)
     source = battery.source_version()
-    settings = dict(providers=[x.describe() for x in providers], router_model="tiny",
+    settings = dict(anonymize_cloud=True, providers=[x.describe() for x in providers], router_model="tiny",
                     routing_mode=mode, guided=True, source_version=source, temperature=run_evals.rl.config.LLM_TEMPERATURE)
     meta = dict(run_id="a"*32, profile=settings, git_rev="test", status="completed", run="artifact",
                 source_version=source, battery_version=battery.battery_version())
