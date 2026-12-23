@@ -1,5 +1,5 @@
 {
-  "current": "v0.3",
+  "current": "v0.4",
   "models": {
     "qwen3-4b-instruct-2507": {
       "file": "Qwen3-4B-Instruct-2507-Q4_K_M.gguf",
@@ -80,6 +80,63 @@
       },
       "model": "qwen3-4b-instruct-2507",
       "inference": {
+        "temperature": 0.0,
+        "seed": null,
+        "guided": true,
+        "guided_requests": 0,
+        "repair": 0,
+        "fallback": 0,
+        "provider_order": [
+          "local",
+          "cloud"
+        ],
+        "routing_mode": "rule",
+        "routing_models": [
+          {
+            "name": "local",
+            "model": "qwen3-4b-instruct-2507"
+          },
+          {
+            "name": "cloud",
+            "model": "deepseek/deepseek-v3.2"
+          },
+          {
+            "name": "local",
+            "model": "qwen2.5-1.5b-instruct-mlx"
+          }
+        ]
+      },
+      "launch": {
+        "cmd": "lmstudio",
+        "stack": "lmstudio",
+        "args": [],
+        "num_ctx": 8192
+      }
+    },
+    "v0.4": {
+      "date": "2026-12-23T12:26:56",
+      "git_rev": "657e6cb",
+      "run": "runs/2026-12-23_122308_471380_step8-pii",
+      "run_id": "bd6c0672bfe644f6b0c6e2df0a054c08",
+      "status": "candidate",
+      "notes": "ROUTING_MODE=rule ANONYMIZE_CLOUD=1 pii_precision=15/15 pii_recall=15/15",
+      "provider": {
+        "name": "local",
+        "model": "qwen3-4b-instruct-2507"
+      },
+      "model": "qwen3-4b-instruct-2507",
+      "inference": {
+        "anonymize_cloud": true,
+        "pii": {
+          "total": 15,
+          "recall": 15,
+          "precision": 15,
+          "leaks": [],
+          "changes": [],
+          "cases_sha256": "7d125cc0d445d931afb60adf7537b1156f5e2aaa818875af64f1431fbb9d84f5",
+          "expected_sha256": "3a41417171d1fcce8a7a5302a1d86233a2838b96a0cffdeda207ccc8e8a8adab",
+          "names_sha256": "0cfe4f98860b673bb85761d714b59685083a2abd967690f68fa870d963b8dcf2"
+        },
         "temperature": 0.0,
         "seed": null,
         "guided": true,
