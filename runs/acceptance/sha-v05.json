@@ -1,0 +1,36 @@
+{
+  "date": "2026-12-23T11:41:52.169931+00:00",
+  "source": "faad38719e952513",
+  "battery": "5be824e94350",
+  "version": "v0.5",
+  "expected": "3605803b982cb64aead44f6c1b2ae36e3acdb41d8e46c8a94c6533bc4c67e597",
+  "wrong": "2517a05f5cc0de528c3315f036d98de723e5f36bb9139be1e7f01791fecda2f5",
+  "restored": true,
+  "checks": [
+    {
+      "case": "original",
+      "code": 0,
+      "reason": "ok"
+    },
+    {
+      "case": "relocated",
+      "code": 0,
+      "reason": "ok"
+    },
+    {
+      "case": "wrong_fallback",
+      "code": 1,
+      "reason": "sha256_matches"
+    },
+    {
+      "case": "wrong_registry",
+      "code": 1,
+      "reason": "sha256_matches"
+    },
+    {
+      "case": "restored",
+      "code": 0,
+      "reason": "ok"
+    }
+  ]
+}

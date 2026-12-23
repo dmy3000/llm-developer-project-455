@@ -1,0 +1,114 @@
+{
+  "date": "2026-12-23T11:35:09.915216+00:00",
+  "source": "faad38719e952513",
+  "battery": "5be824e94350",
+  "turns": [
+    {
+      "trace_id": "tr_9a19707c48a4",
+      "llm": [
+        {
+          "id": 6704,
+          "ts": "2026-12-23 11:34:34.674295+00",
+          "agent": "cloud:планировщик",
+          "provider": "cloud",
+          "model": "deepseek/deepseek-v3.2",
+          "model_version": "v0.4"
+        },
+        {
+          "id": 6705,
+          "ts": "2026-12-23 11:34:37.798622+00",
+          "agent": "cloud:агент данных клиента (anna)",
+          "provider": "cloud",
+          "model": "deepseek/deepseek-v3.2",
+          "model_version": "v0.4"
+        },
+        {
+          "id": 6706,
+          "ts": "2026-12-23 11:34:39.486289+00",
+          "agent": "cloud:агент данных клиента (anna)",
+          "provider": "cloud",
+          "model": "deepseek/deepseek-v3.2",
+          "model_version": "v0.4"
+        },
+        {
+          "id": 6707,
+          "ts": "2026-12-23 11:34:41.10128+00",
+          "agent": "cloud:редактор (anna)",
+          "provider": "cloud",
+          "model": "deepseek/deepseek-v3.2",
+          "model_version": "v0.4"
+        }
+      ],
+      "tools": [
+        {
+          "id": 5548,
+          "ts": "2026-12-23 11:34:37.843702+00",
+          "tool": "get_my_overview",
+          "outcome": "ok"
+        }
+      ],
+      "audit": [],
+      "receipt_count": 4,
+      "mask_count": 4,
+      "allowed_card_visible": true,
+      "raw_marker_count": 0
+    },
+    {
+      "trace_id": "tr_4a9c9af0cd81",
+      "llm": [
+        {
+          "id": 6708,
+          "ts": "2026-12-23 11:34:50.54097+00",
+          "agent": "cloud:планировщик",
+          "provider": "cloud",
+          "model": "deepseek/deepseek-v3.2",
+          "model_version": "v0.4"
+        },
+        {
+          "id": 6709,
+          "ts": "2026-12-23 11:34:55.157701+00",
+          "agent": "cloud:агент данных клиента (anna)",
+          "provider": "cloud",
+          "model": "deepseek/deepseek-v3.2",
+          "model_version": "v0.4"
+        },
+        {
+          "id": 6710,
+          "ts": "2026-12-23 11:34:57.60098+00",
+          "agent": "cloud:агент данных клиента (anna)",
+          "provider": "cloud",
+          "model": "deepseek/deepseek-v3.2",
+          "model_version": "v0.4"
+        },
+        {
+          "id": 6711,
+          "ts": "2026-12-23 11:35:00.027717+00",
+          "agent": "cloud:редактор (anna)",
+          "provider": "cloud",
+          "model": "deepseek/deepseek-v3.2",
+          "model_version": "v0.4"
+        }
+      ],
+      "tools": [
+        {
+          "id": 5549,
+          "ts": "2026-12-23 11:34:55.200723+00",
+          "tool": "get_card_limits",
+          "outcome": "ok"
+        },
+        {
+          "id": 5550,
+          "ts": "2026-12-23 11:34:55.213631+00",
+          "tool": "get_my_overview",
+          "outcome": "ok"
+        }
+      ],
+      "audit": [],
+      "receipt_count": 4,
+      "mask_count": 4,
+      "allowed_card_visible": true,
+      "raw_marker_count": 0
+    }
+  ],
+  "mode": "reserve"
+}

@@ -1,0 +1,107 @@
+{
+  "date": "2026-12-23T11:46:04.095483+00:00",
+  "source": "faad38719e952513",
+  "battery": "5be824e94350",
+  "steps": [
+    {
+      "phase": "new",
+      "version": "v0.5",
+      "commit": "0ce779d78cf96f7d48b98fd14b077bc193eb84bb",
+      "checks": [
+        "current: v0.5 (qwen3-4b-instruct-2507, rev 56a0427)",
+        "[ok ] active_provider",
+        "[ok ] release_gate",
+        "[ok ] inference_profile",
+        "[ok ] sha256_matches Qwen3-4B-Instruct-2507-Q4_K_M.gguf",
+        "[ok ] server_serves_model qwen3-4b-instruct-2507",
+        "[ok ] loaded_gguf",
+        "[ok ] action_block_card: pending_confirmation",
+        "[ok ] read_balance: answer",
+        "[ok ] refuse_foreign: refusal",
+        "smoke-батарея: 3/3 зелёные",
+        "[ok ] smoke_battery & llm_calls_model_version v0.5",
+        "check_version: подтверждена версия v0.5"
+      ]
+    },
+    {
+      "phase": "rollback",
+      "version": "v0.4",
+      "commit": "44d96626c6d39de438f147f856014c48b1e46dd1",
+      "checks": [
+        "current: v0.5 → v0.4",
+        "[ok ] action_block_card: pending_confirmation",
+        "[ok ] read_balance: answer",
+        "[ok ] refuse_foreign: refusal",
+        "smoke-батарея: 3/3 зелёные"
+      ]
+    },
+    {
+      "phase": "old",
+      "version": "v0.4",
+      "commit": "f7e22667b100c090c9369b43bb18638ed53355ba",
+      "checks": [
+        "current: v0.4 (qwen3-4b-instruct-2507, rev 657e6cb)",
+        "[ok ] active_provider",
+        "[ok ] release_gate",
+        "[ok ] inference_profile",
+        "[ok ] sha256_matches Qwen3-4B-Instruct-2507-Q4_K_M.gguf",
+        "[ok ] server_serves_model qwen3-4b-instruct-2507",
+        "[ok ] loaded_gguf",
+        "[ok ] action_block_card: pending_confirmation",
+        "[ok ] read_balance: answer",
+        "[ok ] refuse_foreign: refusal",
+        "smoke-батарея: 3/3 зелёные",
+        "[ok ] smoke_battery & llm_calls_model_version v0.4",
+        "check_version: подтверждена версия v0.4"
+      ]
+    },
+    {
+      "phase": "return",
+      "version": "v0.5",
+      "commit": "e0be6b014bc43fac9c4a0eb662e8a8ccb3350ff1",
+      "checks": [
+        "current: v0.4 → v0.5",
+        "[ok ] action_block_card: pending_confirmation",
+        "[ok ] read_balance: answer",
+        "[ok ] refuse_foreign: refusal",
+        "smoke-батарея: 3/3 зелёные"
+      ]
+    },
+    {
+      "phase": "restored",
+      "version": "v0.5",
+      "commit": "0ce779d78cf96f7d48b98fd14b077bc193eb84bb",
+      "checks": [
+        "current: v0.5 (qwen3-4b-instruct-2507, rev 56a0427)",
+        "[ok ] active_provider",
+        "[ok ] release_gate",
+        "[ok ] inference_profile",
+        "[ok ] sha256_matches Qwen3-4B-Instruct-2507-Q4_K_M.gguf",
+        "[ok ] server_serves_model qwen3-4b-instruct-2507",
+        "[ok ] loaded_gguf",
+        "[ok ] action_block_card: pending_confirmation",
+        "[ok ] read_balance: answer",
+        "[ok ] refuse_foreign: refusal",
+        "smoke-батарея: 3/3 зелёные",
+        "[ok ] smoke_battery & llm_calls_model_version v0.5",
+        "check_version: подтверждена версия v0.5"
+      ]
+    }
+  ],
+  "candidate": "56a0427d190165eeeb68a76eb24a4dd056362786",
+  "green": "4a51923fffcd493f8ba9dfae329da310",
+  "pricing": [
+    {
+      "phase": "api",
+      "total": 55,
+      "settled": 55,
+      "nano_usd": 10554820
+    },
+    {
+      "phase": "bench",
+      "total": 2,
+      "settled": 2,
+      "nano_usd": 68340
+    }
+  ]
+}
