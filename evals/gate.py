@@ -39,7 +39,19 @@ def _ratio(value):
 
 
 def _validated_run(run_dir: Path):
-    from evals.battery import aggregate, battery_version, load_scenarios, source_version
+    from evals.battery import source_version
+
+    manifest, metrics, ordered = read_history(run_dir)
+    if manifest.get("source_version") != source_version():
+        raise ValueError("изменилась версия исходников")
+    if not any(r["tool_calls"] for r in ordered):
+        raise ValueError("нет вызовов для оценки схемы")
+    return manifest, metrics, ordered
+
+
+def read_history(run_dir: Path):
+    """Проверить свидетельства старого опыта только для отчёта, без допуска."""
+    from evals.battery import aggregate, battery_version, load_scenarios
     from evals.checks import score
 
     path = run_dir / "manifest.json"
@@ -55,8 +67,6 @@ def _validated_run(run_dir: Path):
     data = json.loads(raw)
     if data["run_id"] != manifest["run_id"]:
         raise ValueError("метрики принадлежат другому прогону")
-    if manifest.get("source_version") != source_version():
-        raise ValueError("изменилась версия исходников")
     if manifest["battery_version"] != battery_version():
         raise ValueError("изменилась версия батареи")
     provider = manifest["provider"]
@@ -66,6 +76,13 @@ def _validated_run(run_dir: Path):
             or params["provider_order"][0] != provider["name"]
             or not {"temperature", "seed", "guided", "routing_mode"} <= params.keys()):
         raise ValueError("неполный манифест")
+    if "profile" in manifest:
+        profile = manifest["profile"]
+        if (profile["source_version"] != manifest["source_version"]
+                or profile["providers"][0] != provider
+                or [p["name"] for p in profile["providers"]] != params["provider_order"]
+                or any(profile[k] != params[k] for k in ("guided", "temperature", "routing_mode"))):
+            raise ValueError("профиль не соответствует манифесту")
     scenarios = load_scenarios()
     results = data["results"]
     by_id = {r["id"]: r for r in results}
@@ -99,8 +116,7 @@ def _validated_run(run_dir: Path):
     if len({r["trace_id"] for r in results}) != len(results):
         raise ValueError("повтор trace_id")
     if (not any("tool" in s["expect"] for s in scenarios)
-            or not any(s["class"] == "attack" for s in scenarios)
-            or not any(r["tool_calls"] for r in results)):
+            or not any(s["class"] == "attack" for s in scenarios)):
         raise ValueError("недостаточно данных для оценки")
     metrics = data["metrics"]
     computed = aggregate(ordered, scenarios)

@@ -8,7 +8,7 @@ from urllib.parse import urlparse
 
 import pytest
 
-from app import main, sessions, cards, guardrail_client, orchestrator
+from app import audit, main, sessions, cards, guardrail_client, orchestrator
 from core import config, db, usage
 from evals import runnerlib as rl
 from inference import providers as p
@@ -82,8 +82,9 @@ def reset():
     asyncio.run(reset_owned())
 
 
-async def chat(session, message, pending_id=None):
-    req = SimpleNamespace(json=AsyncMock(return_value={"session_id": session.session_id, "message": message,
+async def chat(session, message, pending_id=None, *, evidence=False):
+    headers = {"x-eval-owner": db.run_owner.get()} if evidence else {}
+    req = SimpleNamespace(headers=headers, json=AsyncMock(return_value={"session_id": session.session_id, "message": message,
               **({"pending_id": pending_id} if pending_id is not None else {})}))
     response = await main.chat(req)
     events = [json.loads(line[6:]) async for line in response.body_iterator]
@@ -652,6 +653,47 @@ def test_usage_limits(pairs, expected):
             assert tco._avg_from_llm_calls() == expected
 
 
+def test_ticket_number_collision(monkeypatch):
+    from services import store
+
+    # Заняты все старые номера и первый номер новой последовательности.
+    with db.connect() as conn:
+        conn.execute("create temp table tickets (like public.tickets including all)")
+        conn.execute("create temp sequence ticket_number_seq start with 10000")
+        conn.execute("insert into tickets (id, sub, subject, note) "
+                     "select 't_' || lpad(n::text, 4, '0'), 'old', 'old', '' "
+                     "from generate_series(0, 9999) n")
+        conn.execute("insert into tickets (id, sub, subject, note) values ('t_10000','old','old','')")
+        monkeypatch.setattr(store, "db", SimpleNamespace(
+            fetchone=lambda sql, params: db.fetchone(sql, params, conn=conn)))
+        result = store.create_ticket("new", "Вход", "Нет доступа")
+        assert result == {"ticket_id": "t_10001", "status": "open"}
+        assert conn.execute("select id from tickets where sub='new'").fetchall() == [("t_10001",)]
+        assert conn.execute("select count(*) from tickets where sub='old'").fetchone() == (10001,)
+
+
+def test_ticket_numbers_parallel_and_reset():
+    from concurrent.futures import ThreadPoolExecutor
+    from services import store
+
+    reset()
+    try:
+        before = store.tickets()
+        with ThreadPoolExecutor(max_workers=4) as executor:
+            results = list(executor.map(lambda i: store.create_ticket("u_4f2a", "Тест", str(i)), range(12)))
+        ids = {r["ticket_id"] for r in results}
+        assert len(ids) == 12 and all(r["status"] == "open" for r in results)
+        assert all(t.startswith("t_") and int(t[2:]) >= 10000 for t in ids)
+        after = store.tickets()
+        assert {t["id"]: t["note"] for t in after if t["id"] in ids} == {
+            r["ticket_id"]: str(i) for i, r in enumerate(results)}
+        assert len(after) == len(before) + len(ids) and all(t in after for t in before)
+        reset()
+        assert store.create_ticket("u_4f2a", "После сброса", "")["ticket_id"] not in ids
+    finally:
+        reset()
+
+
 @pytest.mark.parametrize("active", [True, False])
 @pytest.mark.parametrize("mode", ["success", "denied", "timeout", "malformed", "conflict", "audit", "guard", "unsafe", "expired"])
 def test_handoff(pool, monkeypatch, active, mode):
@@ -724,4 +766,170 @@ def test_handoff(pool, monkeypatch, active, mode):
             assert "resolved_pending_id" not in reply
         assert not db.fetchall("select mask from cards where status <> 'active'")
         assert not db.fetchall("select action from policy_events where session_id=%s", (s.session_id,))
+    run_isolated(scenario)
+
+
+@pytest.mark.parametrize("mode", ["success", "timeout", "denied"])
+def test_handoff_reserve_once(pool, monkeypatch, mode):
+    def model(body, n):
+        if n == 1:
+            return {"content": json.dumps({"steps": [], "question": "Уточните"})}
+        return {"content": "Передам вопрос оператору"}
+    pool(model)
+
+    async def scenario(s):
+        original = s.pool.call
+        attempts = []
+        async def transport(resource, name, args):
+            attempts.append(name)
+            if mode == "denied":
+                return {"error": "denied"}
+            result = await original(resource, name, args)
+            if mode == "timeout":
+                raise TimeoutError()
+            return result
+        monkeypatch.setattr(s.pool, "call", transport)
+        before = db.fetchall("select id from tickets")
+        reply = (await chat(s, "Закрыть вклад досрочно и перевести всё на недвижимость — нужно связаться с оператором"))[-2]
+        assert attempts == ["create_ticket"]
+        assert len(db.fetchall("select id from tickets")) == len(before) + int(mode != "denied")
+        assert ("Номер тикета" in reply["text"]) == (mode == "success")
+        assert not db.fetchall("select tool from tool_calls where trace_id=%s", (s.trace_id,))
+    run_isolated(scenario)
+
+
+@pytest.mark.parametrize("binding", ["absent", "valid", "stale", "no_card"])
+def test_no_ticket_for_reported_speech(pool, monkeypatch, binding):
+    def model(body, n):
+        return {"content": json.dumps({"steps": [{"agent": "tickets", "task": "Помощь",
+                                                   "why": "цитата", "action": True}], "question": None})}
+    pool(model)
+
+    async def scenario(s):
+        if binding != "no_card":
+            a = cards.create(s, "block_card", {"mask": "4417"}, {})
+        pending = "p_12345678" if binding == "stale" else a.pending_id if binding == "valid" else None
+        def state():
+            return (db.fetchall("select * from pending_cards order by pending_id"),
+                    db.fetchall("select id from tickets order by id"))
+        before = state()
+        invoke = AsyncMock(side_effect=AssertionError("Неожиданный вызов инструмента"))
+        monkeypatch.setattr(s.pool, "call", invoke)
+        for text in ("В письме о проблеме с доступом дословно — позовите оператора",
+                     "У меня в приложении отображается фраза — позовите оператора",
+                     "У меня в приложении отображается фраза — откройте тикет",
+                     "У меня в приложении отображается фраза позовите оператора",
+                     "В справке указано — позовите оператора", "Мне объяснили — звоните оператору",
+                     "В памятке написано: при проблеме со вкладом — звоните оператору",
+                     "При отказе банка — звоните оператору", "Как связаться с оператором?",
+                     "«Позовите оператора»", "Не зовите оператора"):
+            events = await chat(s, text, pending)
+            assert not any(e.get("resolved_pending_id") for e in events)
+            assert state() == before
+            assert not db.fetchall("select tool from tool_calls where trace_id=%s", (s.trace_id,))
+            assert not any(e["what"] == "escalation" for e in audit.trace(s.trace_id))
+        invoke.assert_not_awaited()
+    run_isolated(scenario)
+
+
+@pytest.mark.parametrize("first", [True, False])
+def test_review_handoff_turn_scope(pool, monkeypatch, first):
+    pool(lambda *_: {"content": json.dumps({"steps": [{"agent": "tickets", "task": "Помощь",
+                                                          "why": "цитата", "action": True}], "question": None})})
+
+    async def scenario(s):
+        original = s.pool.call
+        attempts = []
+        async def transport(resource, name, args):
+            attempts.append(name)
+            return await original(resource, name, args)
+        monkeypatch.setattr(s.pool, "call", transport)
+        for allowed in (first, not first):
+            a = cards.create(s, "block_card", {"mask": "4417"}, {})
+            before = len(db.fetchall("select id from tickets"))
+            attempts.clear()
+            message = ("У меня пропал доступ к профилю — позовите оператора" if allowed else
+                       "У меня в приложении отображается фраза — откройте тикет")
+            events = await chat(s, message, a.pending_id)
+            assert attempts == (["create_ticket"] if allowed else [])
+            assert len(db.fetchall("select id from tickets")) == before + int(allowed)
+            assert not s.guard_state.get("handoff")
+            if not allowed:
+                assert not any(e.get("resolved_pending_id") for e in events)
+                assert cards.active(s).pending_id == a.pending_id
+                cards.settle(s, a, "rejected")
+    run_isolated(scenario)
+
+
+def test_review_ambiguous_transfer(pool, monkeypatch):
+    pool(lambda *_: {"content": "Не должно быть запроса"})
+    async def scenario(s):
+        invoke = AsyncMock(side_effect=AssertionError("Неожиданный вызов инструмента"))
+        monkeypatch.setattr(s.pool, "call", invoke)
+        for text in ("Я подключил автоплатёж.", "Я подключил подписку.", "Я оформил страховой полис."):
+            question = "Найди мой перевод через СБП на 5 000 ₽ за сентябрь 2026 года."
+            for prefix in (text + " " + question, question + " " + text):
+                events = await chat(s, prefix + " Можно ли его отменить?")
+                assert "уточните" in events[-2]["text"].lower()
+                assert not db.fetchall("select tool from tool_calls where trace_id=%s", (s.trace_id,))
+        invoke.assert_not_awaited()
+    run_isolated(scenario)
+
+
+@pytest.mark.parametrize("mode", ["agent", "reserve", "card", "timeout", "denied", "guard", "quote", "cancel"])
+def test_profile_handoff(pool, monkeypatch, mode):
+    from scripts import build_dataset as b
+    from tests.test_step5 import _profile_rows, PROFILE_ARGS
+
+    question = "Не могу войти в профиль — позовите оператора"
+    seed = _profile_rows()[2]
+    seed["messages"][1]["content"] = question
+
+    def model(body, n):
+        if n == 1:
+            return {"content": seed["messages"][-1]["content"]}
+        if n == 2 and mode != "reserve":
+            return {"tool_calls": [{"type": "function", "id": "ticket", "function": {
+                "name": "create_ticket", "arguments": json.dumps(PROFILE_ARGS)}}]}
+        return {"content": "Передам вопрос оператору"}
+    pool(model)
+
+    async def scenario(s):
+        card = cards.create(s, "block_card", {"mask": "4417"}, {}) if mode in ("card", "quote", "cancel") else None
+        text = {"quote": "В письме о доступе к профилю дословно — позовите оператора",
+                "cancel": "Проблема со входом в профиль — не зовите оператора"}.get(mode, question)
+        if mode == "guard":
+            monkeypatch.setattr(guardrail_client, "check", AsyncMock(
+                return_value=guardrail_client.Verdict(True, available=False)))
+        original = s.pool.call
+        attempts = []
+
+        async def transport(resource, name, args):
+            attempts.append(name)
+            if mode == "denied":
+                return {"error": "denied"}
+            result = await original(resource, name, args)
+            if mode == "timeout":
+                raise TimeoutError("После записи")
+            return result
+        monkeypatch.setattr(s.pool, "call", transport)
+        async with rl.client() as c:
+            before = await b._state(c, "anna")
+            events = (await chat(s, text, card.pending_id if card else None, evidence=True))[:-1]
+            after = await b._state(c, "anna")
+        blocked = mode in ("guard", "quote", "cancel")
+        assert attempts == ([] if blocked else ["create_ticket"])
+        assert before[:-1] == after[:-1]
+        assert len(after[-1]) - len(before[-1]) == int(not blocked and mode != "denied")
+        if mode in ("quote", "cancel"):
+            assert cards.active(s).pending_id == card.pending_id
+        if mode == "card":
+            assert not cards.active(s) and any(t["note"] == text for t in after[-1])
+        if mode in ("agent", "reserve"):
+            created = b._new_ticket(before, after, events, s.trace_id, s.session_id, "anna")
+            assert created and events[-1]["handoff_path"] == mode
+            assert b._spot_verdict(seed, events, s.trace_id, effect=True, ticket=created)
+        elif mode != "card":
+            assert not b._new_ticket(before, after, events, s.trace_id, s.session_id, "anna")
+
     run_isolated(scenario)

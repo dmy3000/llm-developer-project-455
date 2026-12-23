@@ -39,6 +39,7 @@ class Session:
     action_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     action_result: tuple | None = None
     ticket: escalation.Result | None = None
+    kb_searches: list[dict] | None = None  # только на время проверяемого хода
 
     @asynccontextmanager
     async def turn(self):
@@ -48,12 +49,15 @@ class Session:
             self.trace_id = f"tr_{uuid.uuid4().hex[:12]}"
             self.action_result = None
             self.guard_state["ok"] = False
+            self.guard_state["handoff"] = False
             try:
                 yield self.trace_id
             finally:
+                self.kb_searches = None
                 finish_turn(self.trace_id)
                 self.action_result = None
                 self.ticket = None
+                self.guard_state["handoff"] = False
                 self.guard_state["ok"] = False
                 if self.candidate is not None:
                     from app import cards

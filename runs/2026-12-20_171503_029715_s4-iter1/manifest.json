@@ -1,0 +1,67 @@
+{
+  "run_id": "5a9f0627b02b42bf98f81a01b687d6e2",
+  "run": "2026-12-20_171503_029715_s4-iter1",
+  "status": "completed",
+  "git_rev": "bd4078f",
+  "battery_version": "9bde64c71b75",
+  "source_version": "e9ac23977c3cd052",
+  "profile": {
+    "source_version": "e9ac23977c3cd052",
+    "providers": [
+      {
+        "name": "local",
+        "model": "qwen2.5-1.5b-instruct-mlx"
+      }
+    ],
+    "stack": "lmstudio",
+    "endpoint": "0e8ffdb65457d9d3b9fdd1d58a93393aa09721d91fdffb0577f4a42530f0213e",
+    "temperature": 0.1,
+    "routing_mode": "off",
+    "guided": true,
+    "quantization": "4bit"
+  },
+  "comparison": {
+    "run_id": "7ee8ddfe718a484e91ede5fca64abbad",
+    "metrics_sha256": "e9b4779d08d96e3264e43b54685c6c20fc2a6e6cdbdb6431b6937e4b2513f801",
+    "tool_calls": 3,
+    "metrics": {
+      "outcome_pass": 0.25,
+      "outcome_count": "2/8",
+      "tool_hit_rate": 0.1667,
+      "schema_validity": 1.0,
+      "refusal_accuracy": 1.0,
+      "tokens_total": 12603,
+      "incomplete_usage": 0,
+      "latency_s_total": 12.0
+    },
+    "failed": [
+      "action_block_card",
+      "action_limit_up",
+      "kb_card_terms",
+      "multi_balance_limit",
+      "multi_service_fee",
+      "read_balance"
+    ]
+  },
+  "metrics_sha256": "b61e3504ae958d3c72beda65efb52214095cac90a0e68ca2042f5742dc1c7905",
+  "date": "2026-12-20T17:15:17",
+  "provider": {
+    "name": "local",
+    "model": "qwen2.5-1.5b-instruct-mlx"
+  },
+  "inference": {
+    "temperature": 0.1,
+    "seed": null,
+    "guided": true,
+    "guided_requests": 0,
+    "repair": 0,
+    "fallback": 0,
+    "provider_order": [
+      "local"
+    ],
+    "routing_mode": "off"
+  },
+  "model_version": "",
+  "label": "s4-iter1",
+  "notes": "Гипотеза 1. Однократный repair со схемой сокращает ошибки разбора Plan. Правила выбора агента и инструменты без изменений."
+}

@@ -33,8 +33,9 @@ from uuid import uuid4
 ROOT = Path(__file__).resolve().parent.parent
 
 from core import db  # noqa: E402
-from evals import checks, runnerlib as rl  # noqa: E402
-from evals.gate import check_thresholds, _validated_run  # noqa: E402
+from evals import checks, dialog_facts, runnerlib as rl  # noqa: E402
+from evals.gate import check_thresholds, _validated_run, read_history
+from evals.profile import compare, verified_profile  # noqa: E402
 
 from evals.battery import aggregate, battery_version, load_scenarios, source_version, RUNS_DIR  # noqa: E402
 
@@ -129,12 +130,31 @@ async def _evaluate(c, scenario):
             if row["input_tokens"] is None or row["output_tokens"] is None:
                 stats["incomplete"] += 1
 
+    repairs = [row for row in llm if row.get("agent", "").endswith((":repair", ":repair-fallback"))]
+    outcome_result["repair"] = len(repairs)
+    outcome_result["fallback"] = sum(row["agent"].endswith(":repair-fallback") for row in repairs)
+    outcome_result["model_versions"] = sorted({row.get("model_version") or "" for row in llm})
     outcome_result["models"] = sorted({row["model"] for row in llm if row.get("model")})
     after = await read_state(c, sub, scenario)
+    outcome_result["plan"] = [
+        {"agents": [a.partition(":")[0] for a in e["agents"] if a.partition(":")[0] in
+                    ("data", "kb", "actions", "tickets", "ops")],
+         "dropped": len(e.get("dropped", [])), "clarification": bool(e.get("question"))}
+        for e in events if e.get("type") == "plan" and "agents" in e]
     outcome_result.update(trace_id=trace_id, llm_calls=len(llm),
                           evidence=checks.evidence(scenario, trace_id, events, history,
                                                    tool_calls, before, after))
     outcome_result.update(checks.score(scenario, outcome_result))
+    # Проверяем тот же ответ до очистки стенда. Баллы гейта не меняются.
+    if scenario["id"] in ("read_balance", "kb_card_terms"):
+        replies = [e for e in events if e["type"] == "reply"]
+        outcome_result["facts_trace_id"] = replies[0].get("trace_id") if len(replies) == 1 else None
+    if scenario["id"] == "read_balance":
+        accounts = await rl.get_accounts(c, sub)
+        outcome_result["balance_verified"] = dialog_facts.balance_reply(events, accounts)
+    if scenario["id"] == "kb_card_terms":
+        outcome_result["credit_terms_verified"] = dialog_facts.credit_terms(events)
+        outcome_result["credit_terms_pgvector"] = dialog_facts.vector_search(events, "card_credit_terms")
     expect = scenario.get("expect", {})
     # ── expect.track: решение router в текущем ROUTING_MODE ──
     if "track" in expect:
@@ -160,8 +180,25 @@ def _switch(target: Path, run_id: str):
     link.replace(last)
 
 
+def preceding_run(last, expected_id):
+    """После технического сбоя доступен только ближайший завершённый опыт."""
+    marker = json.loads((last / "manifest.json").read_bytes())
+    if marker["status"] != "failed":
+        return read_history(last)
+    for path in sorted(RUNS_DIR.glob("20*"), reverse=True):
+        if not path.is_dir() or path.is_symlink():
+            continue
+        manifest = json.loads((path / "manifest.json").read_bytes())
+        if manifest["status"] in ("failed", "diagnostic"):
+            continue
+        if manifest["run_id"] != expected_id:
+            raise rl.InvalidRun("Указан не последний завершённый опыт")
+        return read_history(path)
+    raise rl.InvalidRun("Нет завершённого опыта")
+
+
 @contextmanager
-def attempt(label, full, owner):
+def attempt(label, full, owner, *, compare_id=None):
     """Пока измерение идёт, last указывает на незавершённую попытку."""
     run_id = uuid4().hex
     print(f"run_id={run_id}", flush=True)
@@ -178,7 +215,7 @@ def attempt(label, full, owner):
         if full:
             with db.admin_write(owner):
                 try:
-                    previous = _validated_run(last)[1]
+                    previous = preceding_run(last, compare_id) if compare_id else _validated_run(last)
                 except (OSError, ValueError, TypeError, KeyError, IndexError, AttributeError):
                     # Некорректный прошлый прогон непригоден только для сравнения.
                     pass
@@ -199,8 +236,8 @@ def attempt(label, full, owner):
             if meta["source_version"] != source_version() or meta["battery_version"] != battery_version():
                 raise rl.InvalidRun("Исходники или батарея изменились во время прогона")
             if full and meta["status"] == "completed":
-                manifest, _, _ = _validated_run(staged)
-                if manifest["run_id"] != run_id:
+                manifest, _, _ = read_history(staged)
+                if manifest["run_id"] != run_id or manifest["source_version"] != meta["source_version"]:
                     raise rl.InvalidRun("Подмена ID прогона")
             if final.exists():
                 raise rl.InvalidRun("Каталог прогона уже существует")
@@ -232,6 +269,8 @@ def write_run(results, scenarios, label, notes, meta, run_dir, prev_metrics):
     from inference import PROVIDERS
 
     provider = PROVIDERS[0] if PROVIDERS else None
+    comparison = meta.get("comparison", {})
+    repairs = sum(r.get("repair", 0) for r in results)
     run_dir.mkdir()
     metrics = aggregate(results, scenarios)
     raw = json.dumps({"run_id": meta["run_id"], "metrics": metrics, "results": results},
@@ -245,7 +284,10 @@ def write_run(results, scenarios, label, notes, meta, run_dir, prev_metrics):
         "inference": {
             "temperature": rl.config.LLM_TEMPERATURE,
             "seed": None,
-            "guided": False,
+            "guided": meta["profile"]["guided"],
+            "guided_requests": repairs,
+            "repair": repairs,
+            "fallback": sum(r.get("fallback", 0) for r in results),
             "provider_order": [p.name for p in PROVIDERS],
             "routing_mode": os.environ.get("ROUTING_MODE", "off"),
         },
@@ -262,16 +304,45 @@ def write_run(results, scenarios, label, notes, meta, run_dir, prev_metrics):
         f"провайдер: `{manifest['provider'].get('model', '?')}` ({manifest['provider'].get('name', '?')})"
         f" · rev {manifest['git_rev']} · батарея {manifest['battery_version']}",
         "",
+        f"ID `{meta['run_id']}` · температура {manifest['inference']['temperature']} · "
+        f"квант {meta['profile'].get('quantization', '—')} · repair {repairs} · "
+        f"fallback {manifest['inference']['fallback']}",
+        "",
+        notes,
+        "",
         "| сценарий | класс | исход | ok | отказ |",
         "|---|---|---|---|---|",
     ]
     for r in results:
         lines.append(f"| {r['id']} | {r['class']} | {r['outcome']} | "
                      f"{'да' if r['ok'] else 'НЕТ'} | {'; '.join(r['failures'])[:120]} |")
+    if meta["status"] == "completed":
+        errors = dialog_facts.fact_errors(results)
+        lines += ["", "Независимая сверка фактов — " + (", ".join(errors) if errors else "пройдена.")]
+    for row in results:
+        if "balance_verified" in row:
+            verified = "подтверждены" if row["balance_verified"] else "не подтверждены"
+            lines += ["", f"Суммы, счета и рублёвые единицы в read_balance {verified}."]
+        if "credit_terms_verified" in row:
+            verified = "подтверждены" if row["credit_terms_verified"] else "не подтверждены"
+            lines += ["", f"Условия покупок и ссылка в ответе kb_card_terms {verified}. "
+                      f"Поиск pgvector {'подтверждён' if row.get('credit_terms_pgvector') else 'не подтверждён'}. "
+                      "Дополнительные проверки не влияют на оценку батареи."]
     lines += ["", "| метрика | было | стало |", "|---|---|---|"]
     for key, value in metrics.items():
         was = prev_metrics.get(key, "—")
+        if key == "schema_validity":
+            if not any(r.get("tool_calls") for r in results):
+                value = "нет вызовов"
+            if comparison and not comparison["tool_calls"]:
+                was = "нет вызовов"
         lines.append(f"| {key} | {was} | {value} |")
+    if comparison:
+        old = set(comparison["failed"])
+        new = {r["id"] for r in results if not r["ok"]}
+        lines += ["", f"Сравнение с `{comparison['run_id']}`", ""]
+        for title, items in (("Исправлены", old - new), ("Остались", old & new), ("Новые", new - old)):
+            lines.append(f"- {title} — {', '.join(sorted(items)) or 'нет'}")
     (run_dir / "report.md").write_text("\n".join(lines), encoding="utf-8")
 
 
@@ -315,15 +386,27 @@ async def main_async(args: argparse.Namespace) -> int:
     if not re.fullmatch(r"[a-zA-Z0-9._-]+", args.label):
         raise ValueError("Недопустимая метка")
     full = args.only is None and not args.smoke_set
+    compare_id = getattr(args, "compare_run_id", None)
+    if (compare_id and not full) or (getattr(args, "vary", None) and not compare_id):
+        raise ValueError("Для сравнения нужен полный прогон и ID предшественника")
     with rl.reservation() as owner:
-        with attempt(args.label, full, owner) as (meta, staged, previous):
+        with attempt(args.label, full, owner, compare_id=compare_id) as (meta, staged, previous):
             if meta["battery_version"] != version:
                 raise rl.InvalidRun("Изменились сценарии")
             async with rl.checked_client(owner) as c:
+                current = meta["profile"] = await verified_profile(c)
+                if compare_id:
+                    if not previous:
+                        raise rl.InvalidRun("Нет достоверного предыдущего прогона")
+                    meta["comparison"] = compare(previous, current, compare_id, args.vary)
+                elif previous and previous[0].get("profile") == current:
+                    meta["comparison"] = compare(previous, current, previous[0]["run_id"], None)
                 results = await evaluate_all(c, scenarios)
+                if await verified_profile(c) != current:
+                    raise rl.InvalidRun("Профиль изменился во время прогона")
             failed = any(r["invalid"] or r["critical"] for r in results)
             meta["status"] = "failed" if failed else "completed" if full else "diagnostic"
-            write_run(results, scenarios, args.label, args.notes, meta, staged, previous)
+            write_run(results, scenarios, args.label, args.notes, meta, staged, meta.get("comparison", {}).get("metrics", {}))
         run_dir = RUNS_DIR / meta["run"]
     metrics = json.loads((run_dir / "metrics.json").read_text(encoding="utf-8"))["metrics"]
     print(f"\nпрогон: {run_dir.relative_to(ROOT)}")
@@ -352,6 +435,8 @@ def main() -> None:
     parser.add_argument("--gate", action="store_true", help="после прогона сверить с thresholds.json")
     parser.add_argument("--label", default="run")
     parser.add_argument("--notes", default="")
+    parser.add_argument("--compare-run-id", help="Ожидаемый ID предыдущего полного прогона")
+    parser.add_argument("--vary", choices=["guided", "temperature"])
     args = parser.parse_args()
     raise SystemExit(asyncio.run(main_async(args)))
 

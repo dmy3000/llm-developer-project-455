@@ -1,0 +1,51 @@
+{
+  "run_id": "e7421c10ed2141e7a87db2ba489eaecb",
+  "run": "2026-12-23_082512_286468_run",
+  "status": "completed",
+  "git_rev": "bd4078f",
+  "battery_version": "9bde64c71b75",
+  "source_version": "6f2afcdf9ffa3eb8",
+  "profile": {
+    "source_version": "6f2afcdf9ffa3eb8",
+    "providers": [
+      {
+        "name": "local",
+        "model": "qwen3-4b-instruct-2507"
+      },
+      {
+        "name": "cloud",
+        "model": "deepseek/deepseek-v3.2"
+      }
+    ],
+    "stack": "lmstudio",
+    "endpoint": "0e8ffdb65457d9d3b9fdd1d58a93393aa09721d91fdffb0577f4a42530f0213e",
+    "temperature": 0.0,
+    "routing_mode": "off",
+    "guided": true,
+    "quantization": "Q4_K_M",
+    "num_ctx": 8192,
+    "gguf_sha256": "3605803b982cb64aead44f6c1b2ae36e3acdb41d8e46c8a94c6533bc4c67e597"
+  },
+  "metrics_sha256": "a45135461ceaaa1819f8b79fcf35baf93bdfbf87c67d64522db2cf2aa113a2dc",
+  "date": "2026-12-23T08:26:33",
+  "provider": {
+    "name": "local",
+    "model": "qwen3-4b-instruct-2507"
+  },
+  "inference": {
+    "temperature": 0.0,
+    "seed": null,
+    "guided": true,
+    "guided_requests": 0,
+    "repair": 0,
+    "fallback": 0,
+    "provider_order": [
+      "local",
+      "cloud"
+    ],
+    "routing_mode": "off"
+  },
+  "model_version": "",
+  "label": "run",
+  "notes": ""
+}

@@ -652,9 +652,9 @@ async def group_8_guided() -> None:
     os.environ["LLM_LOCAL_BASE_URL"] = "http://127.0.0.1:8000/v1"
     os.environ.pop("LLM_LOCAL_STACK", None)
     detected = guided._client_config()[2]
-    os.environ["LLM_LOCAL_STACK"] = "vllm"
+    os.environ["LLM_LOCAL_STACK"] = "ollama"
     explicit = guided._client_config()[2]
-    check("8", "guided_stack_detect", detected == "vllm" and explicit == "vllm",
+    check("8", "guided_stack_detect", detected == "vllm" and explicit == "ollama",
           f"детект: {detected}, явный: {explicit}")
     if saved_stack is None:
         os.environ.pop("LLM_LOCAL_STACK", None)
@@ -666,13 +666,19 @@ async def group_8_guided() -> None:
         os.environ["LLM_LOCAL_BASE_URL"] = saved_url
 
     saved = os.environ.get("LLM_LOCAL_BASE_URL")
+    saved_model = os.environ.get("LLM_LOCAL_MODEL")
+    os.environ["LLM_LOCAL_MODEL"] = "smoke"
     os.environ["LLM_LOCAL_BASE_URL"] = "http://127.0.0.1:1/v1"  # мёртвый порт
     try:
         await guided.guided_chat([{"role": "user", "content": "x"}], schema)
         check("8", "guided_dead_endpoint", False, "ожидалась ошибка сети")
-    except Exception:  # noqa: BLE001 — сетевая ошибка поднимается честно
+    except httpx.ConnectError:
         check("8", "guided_dead_endpoint", True)
     finally:
+        if saved_model is None:
+            os.environ.pop("LLM_LOCAL_MODEL", None)
+        else:
+            os.environ["LLM_LOCAL_MODEL"] = saved_model
         if saved is None:
             os.environ.pop("LLM_LOCAL_BASE_URL", None)
         else:
@@ -934,8 +940,18 @@ def verify_ids(wanted, results):
     if (len(expected) != 73 or sum(expected.values()) != 73
             or Counter(x.split("/")[0] for x in expected) != dict(zip("0123456", (13, 6, 9, 4, 24, 10, 7)))):
         raise ValueError("Повреждён эталон G=0–6")
+    expected.update("7/" + name for name in (
+        "scenarios_exist", "scenarios_valid", "scenario_classes", "thresholds_valid",
+        "battery_version_deterministic", "gate_loads"))
+    expected.update("8/" + name for name in (
+        "loads_fenced_json", "loads_rejects_garbage", "guided_stack_detect", "guided_dead_endpoint"))
+    expected.update("9/" + name for name in (
+        "versions_schema", "release_gate_talks", "release_blocks_red_run", "sha256_deterministic"))
+    expected.update("13/dataset_" + name for name in (
+        "exists", "jsonl_valid", "record_shape", "classes_covered", "stats_match", "import",
+        "heldout_clean", "heldout_functional", "dedup_functional", "export_train_only"))
     expected = Counter({k: n for k, n in expected.items() if k.split("/")[0] in wanted})
-    actual = Counter(f"{g}/{name}" for g, name, *_ in results if g in set("0123456"))
+    actual = Counter(f"{g}/{name}" for g, name, *_ in results if g in set("0123456789") | {"13"})
     if expected != actual:
         print(f"Пропущены {dict(expected - actual)}, лишние {dict(actual - expected)}")
         return False
@@ -945,6 +961,8 @@ def verify_ids(wanted, results):
 async def main() -> int:
     RESULTS.clear()
     wanted = set(sys.argv[1:]) or set(GROUPS)
+    if wanted - GROUPS.keys():
+        return 1
     exclusive = wanted.intersection({"1", "2", "3", "4", "5", "6"})
     if exclusive:
         rl.require_demo(smoke=True)

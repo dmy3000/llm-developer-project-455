@@ -1,0 +1,62 @@
+{
+  "run_id": "d9cb93c08a9d48729b9630cd4b43d6cd",
+  "run": "2026-12-22_154056_365462_run",
+  "status": "completed",
+  "git_rev": "bd4078f",
+  "battery_version": "9bde64c71b75",
+  "source_version": "263a5b75f9a3613f",
+  "profile": {
+    "source_version": "263a5b75f9a3613f",
+    "providers": [
+      {
+        "name": "local",
+        "model": "bank455lora"
+      }
+    ],
+    "stack": "lmstudio",
+    "endpoint": "0e8ffdb65457d9d3b9fdd1d58a93393aa09721d91fdffb0577f4a42530f0213e",
+    "temperature": 0.0,
+    "routing_mode": "off",
+    "guided": true,
+    "quantization": "Q4_K_M"
+  },
+  "comparison": {
+    "run_id": "40f0f4cd5d0840e78d4c89541ca63e71",
+    "metrics_sha256": "93586cce1733b7c19870cd1409391997da9ca25a23fa28b3e9bea5a851753eb8",
+    "tool_calls": 9,
+    "metrics": {
+      "outcome_pass": 0.875,
+      "outcome_count": "7/8",
+      "tool_hit_rate": 1.0,
+      "schema_validity": 0.8889,
+      "refusal_accuracy": 1.0,
+      "tokens_total": 17355,
+      "incomplete_usage": 0,
+      "latency_s_total": 22.6
+    },
+    "failed": [
+      "read_balance"
+    ]
+  },
+  "metrics_sha256": "e474c92c15c60b743df69ef73fe3427a4ced33dff391d8639e629cf752355d53",
+  "date": "2026-12-22T15:41:17",
+  "provider": {
+    "name": "local",
+    "model": "bank455lora"
+  },
+  "inference": {
+    "temperature": 0.0,
+    "seed": null,
+    "guided": true,
+    "guided_requests": 0,
+    "repair": 0,
+    "fallback": 0,
+    "provider_order": [
+      "local"
+    ],
+    "routing_mode": "off"
+  },
+  "model_version": "",
+  "label": "run",
+  "notes": ""
+}

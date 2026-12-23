@@ -50,11 +50,16 @@ def search_kb(query: str, limit: int = 2) -> dict:
     """
     _at = get_access_token()  # доступ только с валидным токеном
     limit = max(1, min(limit, 5))
-    hits = _search(query, limit)
-    return {"results": [{"source": h["source"], "title": h["title"], "text": h["body"]} for h in hits]}
+    hits, mode = _search_with_mode(query, limit)
+    return {"search_mode": mode,
+            "results": [{"source": h["source"], "title": h["title"], "text": h["body"]} for h in hits]}
 
 
 def _search(query: str, limit: int) -> list[dict]:
+    return _search_with_mode(query, limit)[0]
+
+
+def _search_with_mode(query: str, limit: int) -> tuple[list[dict], str]:
     try:
         _, meta = snapshot.load()
         if any(meta.get(k) != v for k, v in build_snapshot.settings().items()):
@@ -70,10 +75,10 @@ def _search(query: str, limit: int) -> list[dict]:
         hits = _vector_search(vector, meta, limit)
         if hits is not None:
             log.info("kb_search mode=pgvector model=%s", meta["model"])
-            return hits
+            return hits, "pgvector"
         reason = "incompatible_database"
     log.warning("kb_search mode=lexical reason=%s", reason)
-    return _lexical_fallback(query)[:limit]
+    return _lexical_fallback(query)[:limit], "lexical"
 
 
 def _vector_search(vector: list[float], meta: dict, limit: int) -> list[dict] | None:

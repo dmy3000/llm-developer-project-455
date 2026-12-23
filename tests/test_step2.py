@@ -466,13 +466,18 @@ def test_scenario_delivery_order(monkeypatch, tmp_path, close_first):
     card_b = {"type": "card", "pending_id": "B"}
     close_a = {"type": "reply", "resolved_pending_id": "A"}
     delivery = [close_a, card_b] if close_first else [card_b, close_a]
-    turn = AsyncMock(side_effect=[[card_a], delivery, [close_a], []])
+    turns = [[card_a], delivery, [close_a], [{"type": "reply", "text": "OK"}]]
+    turn = AsyncMock(side_effect=[
+        [dict(event, trace_id=f"turn-{i}") for event in events]
+        for i, events in enumerate(turns)
+    ])
     monkeypatch.setattr(runner, "chat_turn", turn)
     monkeypatch.setattr(runner, "check_expectations", AsyncMock(return_value=(True, "")))
     monkeypatch.setattr(runner, "RESULTS", [])
     path = tmp_path / "order.yaml"
     path.write_text(json.dumps({"user": "anna", "turns": [{"say": "тест"}] * 4}))
-    client = NS(post=AsyncMock(return_value=NS(json=lambda: {"session_id": "s"})))
+    client = NS(post=AsyncMock(return_value=p.httpx.Response(
+        200, json={"session_id": "s"}, request=p.httpx.Request("POST", "http://test"))))
     asyncio.run(runner.run_scenario(client, path))
     assert [c.kwargs["pending_id"] for c in turn.await_args_list] == [None, "A", "B", "B"]
 

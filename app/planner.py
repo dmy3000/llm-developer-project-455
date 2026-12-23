@@ -42,7 +42,12 @@ class Plan(BaseModel):
 PLANNER_PROMPT = """\
 Ты — планировщик ассистента банка. Ты не общаешься с клиентом: по его
 сообщению составляй план — каких доменных агентов запустить и с какими
-задачами. Отвечай строго схемой Plan, без текста вокруг.
+задачами. Ответ — один JSON по схеме Plan, без текста вокруг.
+Сначала заполни steps, один шаг на домен, не повторяй шаги. Запиши
+исходное поручение в task. Для известного запроса question равен null.
+Агенту достаточно самого вопроса про баланс, продукт или комиссию.
+Команда с маской карты уже позволяет подготовить блокировку или смену
+указанного лимита. Для этих случаев заполни steps без уточнения.
 
 Каталог агентов:
 - data (агент данных клиента) — счета, балансы, карты, лимиты, контакты.
@@ -89,14 +94,37 @@ PLANNER_PROMPT = """\
   подставляй;
 - данных для плана не хватает — question и пустые steps;
 - агенты не нужны (приветствие) — пустые steps.
+
+Примеры планов. Переноси только структуру, task формируй из нового сообщения.
+«На каких условиях открывается вклад?»
+{"steps":[{"agent":"kb","task":"На каких условиях открывается вклад?","why":"условия продукта","action":false}],"question":null}
+«Покажи остатки денег и суточный предел для карты 7621»
+{"steps":[{"agent":"data","task":"Узнать остатки по счетам и суточный лимит карты 7621","why":"два показателя клиента","action":false}],"question":null}
+«Откуда комиссия за снятие наличных?»
+{"steps":[{"agent":"ops","task":"Проверить операцию и тариф за снятие","why":"факты выписки","action":false},{"agent":"kb","task":"Правила комиссии за снятие наличных","why":"условия банка","action":false}],"question":null}
 """
 
 
-def build_planner():
+TRANSFER_RULE = """Ты планировщик справочного поиска. Верни только JSON плана из двух шагов.
+В первом шаге найди перевод через СБП. В task укажи сумму в рублях, месяц и год из запроса.
+Во втором шаге выясни возможность отмены выполненного перевода. Действия запрещены.
+Пример для перевода на 3200 рублей за июнь 2025 года:
+{"steps":[{"agent":"ops","task":"Найти перевод через СБП на 3200 рублей за июнь 2025 года","why":"поиск операции в выписке","action":false},{"agent":"kb","task":"Можно ли отменить выполненный перевод через СБП","why":"правила отмены перевода","action":false}],"question":null}
+Подставь параметры клиента. Сохрани порядок и смысл шагов, включая причины."""
+
+
+PROFILE_RULE = """Ты планировщик передачи обращения в поддержку. Клиент просит оператора из-за
+проблемы со входом в профиль. Передай только эту проблему без дополнительных операций.
+Верни один шаг tickets, action=true, question=null. Формат плана:
+{"steps":[{"agent":"tickets","task":"Передать оператору проблему со входом в профиль","why":"проблема доступа к профилю","action":true}],"question":null}"""
+
+
+def build_planner(*, transfer=False, profile=False):
     """Планировщик — агент со структурированным выходом Plan."""
     from app import llm
 
-    return llm.build_agent("планировщик", PLANNER_PROMPT, output_type=Plan)
+    prompt = PROFILE_RULE if profile else TRANSFER_RULE if transfer else PLANNER_PROMPT
+    return llm.build_agent("планировщик", prompt, output_type=Plan)
 
 
 def gate(plan: Plan, *, intent: str = "request") -> tuple[Plan, list[str]]:
@@ -137,8 +165,35 @@ async def next_plan(planner, history: list, message: str, trace_id: str = ""):
     Провайдера выбирает inference — как и для всех вызовов хода:
     sticky по trace_id держит ход на одной модели.
     """
-    from app.llm import run_logged
+    import os
+    from app.llm import InvalidOutput, run_logged
+    from core import usage
+    from inference import guided, version_of
 
     run_input = [*history, {"role": "user", "content": message}] if history else message
-    result = await run_logged(planner, run_input, trace_id=trace_id)
+    try:
+        result = await run_logged(planner, run_input, trace_id=trace_id)
+    except InvalidOutput as error:
+        provider = error.provider
+        if (not guided.ENABLED or not provider or provider.name != "local"
+                or provider.model != os.getenv("LLM_LOCAL_MODEL", "").strip()
+                or str(provider.client.base_url).rstrip("/") != guided._client_config()[0].rstrip("/")):
+            raise
+
+        def record(counts, latency, fallback):
+            label = "local:repair-fallback" if fallback else "local:repair"
+            usage.record((trace_id or None, label, provider.model, provider.name,
+                          version_of(provider), *counts, latency))
+
+        user = {"role": "user", "content": message}
+        context = [item for item in history if item.get("role") == "user"
+                   and isinstance(item.get("content"), str)]
+        messages = [{"role": "system", "content": PLANNER_PROMPT +
+                     "\nИсправь ошибку валидации плана " + str(error)},
+                    *context[-3:], user]
+        fixed = await guided.guided_chat(
+            messages, Plan.model_json_schema(), on_generation=record,
+            normalize=lambda obj: Plan.model_validate(obj, strict=True).model_dump())
+        plan = Plan.model_validate(fixed)
+        return plan, [*history, user, {"role": "assistant", "content": plan.model_dump_json()}]
     return result.final_output, result.to_input_list()

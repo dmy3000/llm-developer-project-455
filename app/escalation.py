@@ -47,6 +47,8 @@ def _parse(data) -> Result:
 
 async def request(session, args: dict, card=None) -> Result:
     async with session.action_lock:
+        if not session.guard_state.get("handoff"):
+            return Result("denied")
         if session.ticket is not None:
             return session.ticket
         if (session.action_result is not None or not session.guard_state.get("ok")

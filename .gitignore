@@ -16,3 +16,7 @@ data/finetune/sharegpt.json
 runs/.attempts/
 runs/.last-*
 runs/last
+
+data/finetune/.work/
+data/finetune/_inputs.json
+data/finetune/sharegpt.tmp

@@ -18,6 +18,7 @@
 from __future__ import annotations
 
 import json
+import re
 
 from agents import FunctionTool
 from agents.run_context import RunContextWrapper
@@ -27,7 +28,7 @@ from app import audit, cards, escalation, permissions
 from app.sessions import Session, pep_of
 
 
-def wrap_mcp_tool(session: Session, name: str) -> FunctionTool:
+def wrap_mcp_tool(session: Session, name: str, *, message: str | None = None) -> FunctionTool:
     """Обёртка одного MCP-инструмента для агента этой сессии."""
 
     async def invoke(ctx: RunContextWrapper, input_json: str) -> str:
@@ -74,6 +75,11 @@ def wrap_mcp_tool(session: Session, name: str) -> FunctionTool:
         if (name.startswith("prepare_") or name == "create_ticket") and not session.guard_state.get("ok"):
             log_call(args, "denied:guardrail")
             return json.dumps({"error": "guardrail_unavailable"})
+        if name == "prepare_block_card" and message is not None:
+            mask = cards.block_mask(message)
+            if not mask or re.sub(r"\D", "", str(args.get("mask", ""))) != mask:
+                log_call({}, "unconfirmed_mask")
+                return json.dumps({"error": "unconfirmed_mask", "matches": "уточните маску у клиента"})
         if name == "create_ticket":
             result = await escalation.request(session, args)
             log_call(args, "ok" if result.ticket_id else result.outcome)
@@ -114,12 +120,26 @@ def wrap_mcp_tool(session: Session, name: str) -> FunctionTool:
         except Exception:
             log_call(args, "tool_failed")
             raise
+        if name == "search_kb":
+            result = result.copy()
+            mode = result.pop("search_mode", None)
         if result.get("card_denied"):
             log_call(args, "denied:pdp")
         elif "error" in result or "raw" in result or result.get("ok") is False:
             log_call(args, "tool_error")
         else:
             log_call(args, "ok")
+            if name == "search_kb" and getattr(session, "kb_searches", None) is not None:
+                # Только коды каталога в исходном порядке, до отбора статьи для ответа.
+                from core.config import ROOT
+                known = {p.stem for p in (ROOT / "data" / "kb").glob("*.md")}
+                hits = result.get("results")
+                sources = [h.get("source") for h in hits[:2] if isinstance(h, dict)] if isinstance(hits, list) else []
+                session.kb_searches.append({
+                    "trace_id": session.trace_id,
+                    "mode": mode if mode in ("pgvector", "lexical") else None,
+                    "sources": [s for s in sources if isinstance(s, str) and s in known],
+                })
         return json.dumps(result, ensure_ascii=False)
 
     return FunctionTool(
@@ -161,8 +181,8 @@ async def _maybe_create_card(session: Session, name: str, result: dict) -> dict:
     }
 
 
-def wrap_tools(session: Session, names: list[str]) -> list[FunctionTool]:
+def wrap_tools(session: Session, names: list[str], *, message: str | None = None) -> list[FunctionTool]:
     """Барьер 1: собрать обёртки только для инструментов allowlist сессии."""
     known = set(session.pool.tool_names())
     visible = set(permissions.visible_tools(session.allowlist, sorted(known)))
-    return [wrap_mcp_tool(session, n) for n in names if n in visible]
+    return [wrap_mcp_tool(session, n, message=message) for n in names if n in visible]

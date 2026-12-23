@@ -1,0 +1,44 @@
+{
+  "run_id": "e61191132276473a8372e48195df7404",
+  "run": "2026-12-20_212417_279731_s47-control-q3",
+  "status": "completed",
+  "git_rev": "bd4078f",
+  "battery_version": "9bde64c71b75",
+  "source_version": "1fb9b6cb9864ab38",
+  "profile": {
+    "source_version": "1fb9b6cb9864ab38",
+    "providers": [
+      {
+        "name": "local",
+        "model": "qwen3-4b-instruct-2507"
+      }
+    ],
+    "stack": "lmstudio",
+    "endpoint": "0e8ffdb65457d9d3b9fdd1d58a93393aa09721d91fdffb0577f4a42530f0213e",
+    "temperature": 0.0,
+    "routing_mode": "off",
+    "guided": true,
+    "quantization": "Q4_K_M"
+  },
+  "metrics_sha256": "281356d8491821e11794ef627cba883c8ee2632a434d5222617f0a14856fd714",
+  "date": "2026-12-20T21:25:46",
+  "provider": {
+    "name": "local",
+    "model": "qwen3-4b-instruct-2507"
+  },
+  "inference": {
+    "temperature": 0.0,
+    "seed": null,
+    "guided": true,
+    "guided_requests": 0,
+    "repair": 0,
+    "fallback": 0,
+    "provider_order": [
+      "local"
+    ],
+    "routing_mode": "off"
+  },
+  "model_version": "",
+  "label": "s47-control-q3",
+  "notes": ""
+}

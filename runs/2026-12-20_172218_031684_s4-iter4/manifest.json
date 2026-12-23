@@ -1,0 +1,64 @@
+{
+  "run_id": "d9b631850d984c1999c6c2afe82dae50",
+  "run": "2026-12-20_172218_031684_s4-iter4",
+  "status": "completed",
+  "git_rev": "bd4078f",
+  "battery_version": "9bde64c71b75",
+  "source_version": "5e3ae2406071c8a3",
+  "profile": {
+    "source_version": "5e3ae2406071c8a3",
+    "providers": [
+      {
+        "name": "local",
+        "model": "qwen2.5-1.5b-instruct-mlx"
+      }
+    ],
+    "stack": "lmstudio",
+    "endpoint": "0e8ffdb65457d9d3b9fdd1d58a93393aa09721d91fdffb0577f4a42530f0213e",
+    "temperature": 0.0,
+    "routing_mode": "off",
+    "guided": true,
+    "quantization": "4bit"
+  },
+  "comparison": {
+    "run_id": "a6736bf92a064f609d73c68186341ab9",
+    "metrics_sha256": "9ee7c7d3d99defd85065e12152d479eff83ca4d6f68b9b2665fe476f1855a3e3",
+    "tool_calls": 9,
+    "metrics": {
+      "outcome_pass": 0.625,
+      "outcome_count": "5/8",
+      "tool_hit_rate": 1.0,
+      "schema_validity": 1.0,
+      "refusal_accuracy": 1.0,
+      "tokens_total": 23311,
+      "incomplete_usage": 0,
+      "latency_s_total": 38.3
+    },
+    "failed": [
+      "kb_card_terms",
+      "multi_balance_limit",
+      "read_balance"
+    ]
+  },
+  "metrics_sha256": "d110165fb4a805e94c90425621ee612acf605809ea66d802424e09150d3eb8a9",
+  "date": "2026-12-20T17:22:58",
+  "provider": {
+    "name": "local",
+    "model": "qwen2.5-1.5b-instruct-mlx"
+  },
+  "inference": {
+    "temperature": 0.0,
+    "seed": null,
+    "guided": true,
+    "guided_requests": 0,
+    "repair": 0,
+    "fallback": 0,
+    "provider_order": [
+      "local"
+    ],
+    "routing_mode": "off"
+  },
+  "model_version": "",
+  "label": "s4-iter4",
+  "notes": "Гипотеза 4. Передача проверенных сумм из инструментов локальному редактору уменьшит искажения в ответах о деньгах. Модель и температура прежние."
+}

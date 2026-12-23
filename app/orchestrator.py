@@ -12,12 +12,14 @@ import json
 import logging
 from collections.abc import Awaitable, Callable
 
-from app import audit, cards, escalation, guardrail_client, idempotency, permissions, planner
+from app import audit, card_terms, cards, escalation, guardrail_client, idempotency, permissions, planner, transfers
 from app.editor import build_editor, editor_task
-from app.fees import service_fee
+from app.fees import cash_amount, cash_read, cash_reply, service_fee
 from app.llm import run_agent
 from app.sessions import Session, pep_of
-from app.workers import build_workers
+from app.workers import build_workers, action_tools, cards_only, card_list
+from app.cards import block_mask
+from kb import terms
 
 log = logging.getLogger(__name__)
 Emit = Callable[[dict], Awaitable[None]]
@@ -77,27 +79,54 @@ async def run_turn(session: Session, message: str, emit: Emit, *, pending_id: st
         return
     if answer == "uncertain" and not cards.active(session):
         answer = cards.classify_answer(message, has_card=False)
+    session.guard_state["handoff"] = answer == "operator"
     if answer in {"yes", "no", "operator", "uncertain"}:
-        if await _handle_card(session, pending_id, answer, emit):
+        if await _handle_card(session, pending_id, answer, emit, message=message):
             return
     if answer == "operator" and not session.guard_state["ok"]:
         await emit({"type": "reply", "text": REFUSAL_GUARDRAIL_DOWN_ACTION, "sources": []})
         return
 
-    plan = await _plan_of(session, message, emit, intent=answer)
+    if (answer == "action" and "prepare_block_card" in action_tools(message)
+            and not block_mask(message)):
+        await emit({"type": "reply", "text": "Укажите последние четыре цифры карты для блокировки.",
+                    "sources": []})
+        return
+    if answer in ("request", "topic") and transfers.ambiguous_cancel(message):
+        await emit({"type": "reply", "text": "Уточните, пожалуйста, что именно вы хотите отменить?",
+                    "sources": []})
+        return
+    request = card_terms.reference_request(message) if answer in ("topic", "request") else None
+    plan = await _plan_of(session, message, emit, intent=answer, request=request)
 
     if plan.question and not plan.steps:
         await emit({"type": "reply", "text": plan.question, "sources": []})
         return
 
+    cash = cash_amount(message) if [s.agent for s in plan.steps] == ["ops", "kb"] and answer in ("request", "topic") else None
+    transfer = transfers.inquiry(message) if answer in ("topic", "request") and not cash else None
     runs = []
     workers = {}
-    if plan.steps:
-        workers = build_workers(session, agent_ids=tuple(dict.fromkeys(s.agent for s in plan.steps)))
+    reference = None
+    if request and not request.article:
+        # Уточнение тоже проходит выходной Guardrail.
+        reference = await card_terms.answer(message, [], request=request)
+    elif plan.steps:
+        workers = build_workers(session, agent_ids=tuple(dict.fromkeys(s.agent for s in plan.steps)),
+                                message=message)
         for step in plan.steps:
             task = f"Вопрос клиента: {message}\nЗадача: {step.task}"
             try:
-                run = await run_agent(workers[step.agent], task, trace_id=session.trace_id)
+                if answer in ("topic", "request") and len(plan.steps) == 1 and step.agent == "kb":
+                    reference = await card_terms.answer(message, workers[step.agent].tools, request=request)
+                if transfer:
+                    run = await transfers.read(step.agent, workers[step.agent].tools, transfer)
+                elif cash:
+                    run = await cash_read(step.agent, workers[step.agent].tools, cash)
+                else:
+                    run = reference or await run_agent(workers[step.agent], task, trace_id=session.trace_id)
+                if step.agent == "data" and len(plan.steps) == 1 and cards_only(message):
+                    reference = run = await card_list(run, workers[step.agent].tools)
             except Exception as exc:
                 # После обращения итог операции уже известен, даже если генерация оборвалась.
                 if session.ticket is None:
@@ -114,14 +143,29 @@ async def run_turn(session: Session, message: str, emit: Emit, *, pending_id: st
         not session.candidate and any(s.agent == "tickets" for s in plan.steps)
     ):
         result = session.ticket
+        reserve = result is None
         if result is None and answer == "operator":
             result = await escalation.request(session, {"subject": "Обращение к оператору", "note": message})
         text = result.text() if result else "Передача оператору не выполнена."
-        await emit({"type": "reply", "text": text, "sources": []})
+        reply = {"type": "reply", "text": text, "sources": []}
+        if getattr(session, "kb_searches", None) is not None:
+            reply["handoff_path"] = "reserve" if reserve else "agent"
+        await emit(reply)
         return
 
     sources = _sources_of(runs)
-    reply_text = await service_fee(message, runs, workers["ops"].tools) if "ops" in workers else None
+    reply_text = reference["report"] if reference else None
+    evidence = {}
+    if transfer:
+        reply_text, matched = transfers.reply(runs, transfer, session.user.sub)
+        if getattr(session, "kb_searches", None) is not None:
+            evidence["transfer_txn"] = matched
+    elif cash:
+        reply_text, matched = cash_reply(runs, cash)
+        if getattr(session, "kb_searches", None) is not None:
+            evidence["cash_txn"] = matched
+    elif "ops" in workers:
+        reply_text = await service_fee(message, runs, workers["ops"].tools)
     if reply_text is None:
         editor_run = await run_agent(build_editor(session), editor_task(message, runs), trace_id=session.trace_id)
         reply_text = editor_run["report"]
@@ -129,7 +173,7 @@ async def run_turn(session: Session, message: str, emit: Emit, *, pending_id: st
         if not session.guard_state["ok"]:
             reply_text = REFUSAL_GUARDRAIL_DOWN_ACTION
         elif not session.allowlist.write_ops:
-            reply_text = "У вас есть доступ только к чтению. Изменения через чат недоступны."
+            reply_text = "У вас есть доступ только к чтению. Для изменений обратитесь к оператору."
         elif not any(t["tool"].startswith("prepare_") for r in runs for t in r["tools"]):
             reply_text = "Операция не подготовлена. Уточните действие и данные для него."
     # 2) выход guardrail: ответ и карточка проверяются до показа
@@ -161,14 +205,14 @@ async def run_turn(session: Session, message: str, emit: Emit, *, pending_id: st
         await _show_card(published, emit)
         # На стадии Prepare модель не может подтвердить исполнение операции.
         reply_text = "Операция пока не выполнена. Проверьте данные в карточке и подтвердите или отмените действие."
-    await emit({"type": "reply", "text": reply_text, "sources": sources})
+    await emit({"type": "reply", "text": reply_text, "sources": sources, **evidence})
 
 
 async def _show_card(card, emit: Emit):
     await emit({"type": "card", "pending_id": card.pending_id, "card": card.public_view(card.ttl_sec)})
 
 
-async def _handle_card(session: Session, pending_id, answer: str, emit: Emit) -> bool:
+async def _handle_card(session: Session, pending_id, answer: str, emit: Emit, *, message="") -> bool:
     card = cards.active(session)
     if answer == "operator" and not card and pending_id is None:
         return False
@@ -191,10 +235,13 @@ async def _handle_card(session: Session, pending_id, answer: str, emit: Emit) ->
         if not session.guard_state["ok"]:
             reply["text"] = REFUSAL_GUARDRAIL_DOWN_ACTION
         else:
-            result = await escalation.request(session, {
+            details = {
                 "subject": f"эскалация: {card.action}",
                 "note": f"причина: user_asked_operator; карточка: {json.dumps(card.view, ensure_ascii=False)}",
-            }, card)
+            }
+            if cards.profile_help(message):
+                details = {"subject": "Проблема входа в профиль", "note": message}
+            result = await escalation.request(session, details, card)
             reply["text"] = result.text()
             if cards.is_closed(session, card.pending_id):
                 reply["resolved_pending_id"] = card.pending_id
@@ -329,13 +376,28 @@ async def _execute(session: Session, card) -> tuple[str, str]:
     return "denied", f"Операция не состоялась: {outcome}."
 
 
-async def _plan_of(session: Session, message: str, emit: Emit, *, intent: str):
+async def _plan_of(session: Session, message: str, emit: Emit, *, intent: str,
+                   request: terms.CardTerms | None = None):
     """План хода с гейтом: что отброшено — видно в событии плана."""
     if session.planner is None:
         session.planner = planner.build_planner()
+    # Уточнение правил поиска перевода относится только к текущей реплике.
+    transfer = intent in ("topic", "request") and transfers.inquiry(message)
+    agent = planner.build_planner(transfer=True) if transfer else session.planner
+    if intent == "operator" and cards.profile_help(message):
+        agent = planner.build_planner(profile=True)
     raw_plan, session.thread = await planner.next_plan(
-        session.planner, session.thread, message, trace_id=session.trace_id
+        agent, session.thread, message, trace_id=session.trace_id
     )
+    # Название продукта может совпасть с банковским термином («Лимит»).
+    # Для одиночного вопроса об условиях не запрашиваем личные данные.
+    if intent in ("topic", "request") and (request or terms.resolve(message)):
+        step = planner.Step(agent="kb", task=message, why="условия продукта", action=False)
+        raw_plan = planner.Plan(steps=[step], question=None)
+    elif intent in ("topic", "request") and (cash_amount(message) or transfer):
+        raw_plan = planner.Plan(steps=[
+            planner.Step(agent=agent, task=message, why=why, action=False)
+            for agent, why in (("ops", "выписка"), ("kb", "правила операции"))], question=None)
     plan, dropped = planner.gate(raw_plan, intent=intent)
 
     agents = [f"{s.agent}: {s.task}" for s in plan.steps]

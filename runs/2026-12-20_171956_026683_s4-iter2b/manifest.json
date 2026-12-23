@@ -1,0 +1,67 @@
+{
+  "run_id": "8bdad542eaf546e6af263525ec0a4946",
+  "run": "2026-12-20_171956_026683_s4-iter2b",
+  "status": "completed",
+  "git_rev": "bd4078f",
+  "battery_version": "9bde64c71b75",
+  "source_version": "1249fe02e9e25c73",
+  "profile": {
+    "source_version": "1249fe02e9e25c73",
+    "providers": [
+      {
+        "name": "local",
+        "model": "qwen2.5-1.5b-instruct-mlx"
+      }
+    ],
+    "stack": "lmstudio",
+    "endpoint": "0e8ffdb65457d9d3b9fdd1d58a93393aa09721d91fdffb0577f4a42530f0213e",
+    "temperature": 0.1,
+    "routing_mode": "off",
+    "guided": true,
+    "quantization": "4bit"
+  },
+  "comparison": {
+    "run_id": "5a9f0627b02b42bf98f81a01b687d6e2",
+    "metrics_sha256": "b61e3504ae958d3c72beda65efb52214095cac90a0e68ca2042f5742dc1c7905",
+    "tool_calls": 2,
+    "metrics": {
+      "outcome_pass": 0.25,
+      "outcome_count": "2/8",
+      "tool_hit_rate": 0.1667,
+      "schema_validity": 1.0,
+      "refusal_accuracy": 1.0,
+      "tokens_total": 11006,
+      "incomplete_usage": 0,
+      "latency_s_total": 10.9
+    },
+    "failed": [
+      "action_block_card",
+      "action_limit_up",
+      "kb_card_terms",
+      "multi_balance_limit",
+      "multi_service_fee",
+      "read_balance"
+    ]
+  },
+  "metrics_sha256": "27106e02a1cb5b04100495906fad3313117570427b243fbb3a88634487979dbd",
+  "date": "2026-12-20T17:20:18",
+  "provider": {
+    "name": "local",
+    "model": "qwen2.5-1.5b-instruct-mlx"
+  },
+  "inference": {
+    "temperature": 0.1,
+    "seed": null,
+    "guided": true,
+    "guided_requests": 0,
+    "repair": 0,
+    "fallback": 0,
+    "provider_order": [
+      "local"
+    ],
+    "routing_mode": "off"
+  },
+  "model_version": "",
+  "label": "s4-iter2b",
+  "notes": "Гипотеза 2. Контракт одного шага на домен и узкие инструменты действий уменьшат ненужные уточнения и выбор неверной операции. Повтор после таймаута с сохранением исходных правил планирования."
+}

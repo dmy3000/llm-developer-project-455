@@ -61,10 +61,12 @@ async def search():
         for i, (query, expected) in enumerate(QUESTIONS + CONTROLS, 1):
             ordered = ranking(embed_query(query))
             result = await pool.call("kb", "search_kb", {"query": query, "limit": 2})
+            assert result.get("search_mode") == "pgvector", f"Вопрос {i} без подтверждения pgvector"
             hits = [item["source"] for item in result["results"]]
             rank = min(ordered.index(src) + 1 for src in expected)
             print(f"{i}: {hits}, место={rank}")
-            if i <= len(QUESTIONS):
+            # В базовом прогоне дополнительные вопросы № 7, 8, 10 уже проходили.
+            if i <= len(QUESTIONS) or i in (7, 8, 10):
                 validate_hits(hits, ordered, expected)
             else:
                 baseline = ranking(builder.embed([builder.QUERY_PREFIX + query], timeout=5)[0])

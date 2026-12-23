@@ -12,6 +12,8 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
+from core import capture
+
 from agents import Model, OpenAIChatCompletionsModel, RunConfig, Runner
 from openai import APIConnectionError, APIStatusError, AsyncOpenAI
 
@@ -110,7 +112,7 @@ class _CompletionClient(httpx.AsyncClient):
         counts = _counts(raw)
         target = _wire_usage.get()
         if target is not None:
-            target.append(counts)
+            target.append((counts, request.content, message))
         if raw is None:
             return response
         payload["usage"] = _sdk_usage(raw, counts)
@@ -182,10 +184,10 @@ def version_of(provider: Provider) -> str:
     try:
         data = json.loads((ROOT / "versions.json").read_text(encoding="utf-8"))
         release = data.get("releases", {}).get(data.get("current", ""), {})
-        if release.get("provider", {}).get("name") == provider.name:
+        if release.get("provider") == {"name": provider.name, "model": provider.model}:
             return data.get("current", "")
-    except (OSError, ValueError):
-        pass
+    except (OSError, ValueError, AttributeError, TypeError):
+        log.warning("Не удалось прочитать реестр версий")
     return ""
 
 
@@ -223,9 +225,10 @@ class TurnModel(Model):
                 log.info("trace=%s request=%s attempt=%s provider=%s ok", *info)
                 self.provider = provider
                 if self.on_generation:
-                    counts = usage[-1] if usage else (None, None)
+                    counts, request, answer = usage[-1] if usage else ((None, None), None, None)
                     elapsed = int((time.monotonic() - start) * 1000)
-                    self.on_generation(provider, counts, elapsed)
+                    with capture.generation(request, answer):
+                        self.on_generation(provider, counts, elapsed)
                 return result
             finally:
                 _wire_usage.reset(token)

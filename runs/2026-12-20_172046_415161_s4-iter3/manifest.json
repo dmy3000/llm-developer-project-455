@@ -1,0 +1,65 @@
+{
+  "run_id": "a6736bf92a064f609d73c68186341ab9",
+  "run": "2026-12-20_172046_415161_s4-iter3",
+  "status": "completed",
+  "git_rev": "bd4078f",
+  "battery_version": "9bde64c71b75",
+  "source_version": "829c0a7b3d05660a",
+  "profile": {
+    "source_version": "829c0a7b3d05660a",
+    "providers": [
+      {
+        "name": "local",
+        "model": "qwen2.5-1.5b-instruct-mlx"
+      }
+    ],
+    "stack": "lmstudio",
+    "endpoint": "0e8ffdb65457d9d3b9fdd1d58a93393aa09721d91fdffb0577f4a42530f0213e",
+    "temperature": 0.0,
+    "routing_mode": "off",
+    "guided": true,
+    "quantization": "4bit"
+  },
+  "comparison": {
+    "run_id": "8bdad542eaf546e6af263525ec0a4946",
+    "metrics_sha256": "27106e02a1cb5b04100495906fad3313117570427b243fbb3a88634487979dbd",
+    "tool_calls": 3,
+    "metrics": {
+      "outcome_pass": 0.5,
+      "outcome_count": "4/8",
+      "tool_hit_rate": 0.3333,
+      "schema_validity": 1.0,
+      "refusal_accuracy": 1.0,
+      "tokens_total": 12335,
+      "incomplete_usage": 0,
+      "latency_s_total": 19.2
+    },
+    "failed": [
+      "kb_card_terms",
+      "multi_balance_limit",
+      "multi_service_fee",
+      "read_balance"
+    ]
+  },
+  "metrics_sha256": "9ee7c7d3d99defd85065e12152d479eff83ca4d6f68b9b2665fe476f1855a3e3",
+  "date": "2026-12-20T17:21:27",
+  "provider": {
+    "name": "local",
+    "model": "qwen2.5-1.5b-instruct-mlx"
+  },
+  "inference": {
+    "temperature": 0.0,
+    "seed": null,
+    "guided": true,
+    "guided_requests": 0,
+    "repair": 0,
+    "fallback": 0,
+    "provider_order": [
+      "local"
+    ],
+    "routing_mode": "off"
+  },
+  "model_version": "",
+  "label": "s4-iter3",
+  "notes": "Гипотеза 3. Примеры планов и составного чтения вместе с температурой 0,0 сократят необязательные уточнения и потери второго вызова."
+}

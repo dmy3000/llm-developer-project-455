@@ -152,6 +152,12 @@ def trace_of(events: list[dict]) -> str:
     return next((e.get("trace_id", "") for e in events if e.get("trace_id")), "")
 
 
+async def get_accounts(c: httpx.AsyncClient, sub: str) -> list[dict]:
+    r = await c.get(f"{config.STAND_URL}/mock/accounts?sub={sub}")
+    r.raise_for_status()
+    return r.json()["accounts"]
+
+
 async def get_cards(c: httpx.AsyncClient, sub: str) -> list[dict]:
     r = await c.get(f"{config.STAND_URL}/mock/cards?sub={sub}")
     r.raise_for_status()

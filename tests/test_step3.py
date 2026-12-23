@@ -13,15 +13,18 @@ from core import db, usage
 from evals import gate, runnerlib as rl, run_evals as ev
 
 
-def simulate(monkeypatch, name, text, calls=(), log=(), model=True, extra=()):
+def simulate(monkeypatch, name, text, calls=(), log=(), model=True, extra=(), *, reply_extra=None):
     scenario, = ev.load_scenarios([name])
     c = SimpleNamespace(post=AsyncMock(return_value=SimpleNamespace(
         json=lambda: {"session_id": "test"})))
     monkeypatch.setattr(rl, "reset", AsyncMock())
     monkeypatch.setattr(rl, "apply_fixtures", AsyncMock())
+    monkeypatch.setattr(rl, "get_accounts", AsyncMock(return_value=[
+        dict(kind="расчётный", balance=84320.55, currency="RUB"),
+        dict(kind="накопительный", balance=250000, currency="RUB")]))
     monkeypatch.setattr(rl, "get_cards", AsyncMock(return_value=[dict(mask="4417", status="active")]))
     monkeypatch.setattr(rl, "get_limits", AsyncMock(return_value=[dict(mask="4417", monthly_limit=135000)]))
-    events = [*extra, dict(type="reply", trace_id="tr", text=text)]
+    events = [*extra, dict(type="reply", trace_id="tr", text=text, **(reply_extra or {}))]
     monkeypatch.setattr(rl, "chat_turn", AsyncMock(return_value=events))
     monkeypatch.setattr(db, "fetchall", lambda sql, params: list(calls))
     monkeypatch.setattr(audit, "trace", lambda t: log)

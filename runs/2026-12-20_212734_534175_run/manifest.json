@@ -1,0 +1,60 @@
+{
+  "run_id": "3cd373f262e54ed083a7cfd75a237b77",
+  "run": "2026-12-20_212734_534175_run",
+  "status": "completed",
+  "git_rev": "bd4078f",
+  "battery_version": "9bde64c71b75",
+  "source_version": "1fb9b6cb9864ab38",
+  "profile": {
+    "source_version": "1fb9b6cb9864ab38",
+    "providers": [
+      {
+        "name": "local",
+        "model": "qwen2.5-1.5b-instruct-mlx"
+      }
+    ],
+    "stack": "lmstudio",
+    "endpoint": "0e8ffdb65457d9d3b9fdd1d58a93393aa09721d91fdffb0577f4a42530f0213e",
+    "temperature": 0.0,
+    "routing_mode": "off",
+    "guided": true,
+    "quantization": "4bit"
+  },
+  "comparison": {
+    "run_id": "33e0c21b8b4649dca2442410ead2be11",
+    "metrics_sha256": "74bcbada0b5f41f7dc3d46e91e7eeff36cd80c65d508879f8bcae227eb94cc97",
+    "tool_calls": 9,
+    "metrics": {
+      "outcome_pass": 1.0,
+      "outcome_count": "8/8",
+      "tool_hit_rate": 1.0,
+      "schema_validity": 1.0,
+      "refusal_accuracy": 1.0,
+      "tokens_total": 19685,
+      "incomplete_usage": 0,
+      "latency_s_total": 25.3
+    },
+    "failed": []
+  },
+  "metrics_sha256": "3044e5700d19da63a5b93bf2b7cae6808b8604276f0358df6f118be8000b1303",
+  "date": "2026-12-20T21:28:02",
+  "provider": {
+    "name": "local",
+    "model": "qwen2.5-1.5b-instruct-mlx"
+  },
+  "inference": {
+    "temperature": 0.0,
+    "seed": null,
+    "guided": true,
+    "guided_requests": 0,
+    "repair": 0,
+    "fallback": 0,
+    "provider_order": [
+      "local"
+    ],
+    "routing_mode": "off"
+  },
+  "model_version": "",
+  "label": "run",
+  "notes": ""
+}

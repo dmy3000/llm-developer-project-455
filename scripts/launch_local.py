@@ -21,6 +21,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
+from core import config  # noqa: E402,F401 — загрузка .env
 
 try:
     import httpx2 as httpx
@@ -57,11 +58,26 @@ def main() -> None:
     if not release:
         print(f"версия {version or '(пусто)'} не найдена в versions.json")
         raise SystemExit(1)
-    if release.get("model") == "cloud-baseline":
+    from scripts.release_identity import is_cloud
+    run = (ROOT / release["run"]).resolve()
+    if run.parent != ROOT / "runs" or run.name == "last":
+        raise SystemExit("Некорректный каталог выпуска")
+    manifest = json.loads((run / "manifest.json").read_bytes())
+    if is_cloud(release, manifest):
         print(f"{version} — облачная: запуск локального сервера не требуется")
         raise SystemExit(0)
 
     stack = os.environ.get("LLM_LOCAL_STACK", "llama.cpp")
+    model = data["models"][release["model"]]
+    path = model.get("path") or os.environ.get("LLM_LOCAL_MODEL_PATH", "")
+    if not path or not Path(path).exists():
+        print(f"GGUF не найден: {path} — проверьте versions.json / LLM_LOCAL_MODEL_PATH")
+        raise SystemExit(1)
+
+    from scripts.release import sha256_of
+    if not (sha256_of(Path(path)) == model["sha256"] == manifest["profile"]["gguf_sha256"]):
+        raise SystemExit("sha256_matches: файл не соответствует выпуску")
+
     if stack.lower() == "vllm":
         print("launch (vllm): сервер поднимается в Kubernetes — не из этого скрипта")
         print("  подъём: k8s/README.md (minikube, манифесты в k8s/)")
@@ -69,12 +85,6 @@ def main() -> None:
         print("    kubectl port-forward svc/vllm 8001:80")
         print("  .env: LLM_LOCAL_BASE_URL=http://127.0.0.1:8001/v1, LLM_LOCAL_STACK=vllm")
         raise SystemExit(0)
-
-    model = data["models"][release["model"]]
-    path = model.get("path") or os.environ.get("LLM_LOCAL_MODEL_PATH", "")
-    if not path or not Path(path).exists():
-        print(f"GGUF не найден: {path} — проверьте versions.json / LLM_LOCAL_MODEL_PATH")
-        raise SystemExit(1)
 
     base_url = os.environ.get("LLM_LOCAL_BASE_URL", "http://127.0.0.1:8081/v1")
     if stack == "llama.cpp":

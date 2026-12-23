@@ -26,44 +26,27 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from core import config
-from evals import runnerlib as rl  # noqa: E402
+from evals import dialog_facts, runnerlib as rl  # noqa: E402
 
 DIALOGS = ROOT / "data" / "dialogs"
 RESULTS: list[tuple[str, bool, str]] = []
 
 
-def client() -> httpx.AsyncClient:
-    return httpx.AsyncClient(trust_env=False, timeout=300)
-
-
-async def chat_turn(c: httpx.AsyncClient, session_id: str, message: str, *, pending_id: str | None = None) -> list[dict]:
-    """Один ход по SSE → список событий."""
-    events: list[dict] = []
-    async with c.stream(
-        "POST", f"{config.BACKEND_URL}/api/chat",
-        json={"session_id": session_id, "message": message,
-              **({"pending_id": pending_id} if pending_id is not None else {})},
-    ) as r:
-        buf = ""
-        async for chunk in r.aiter_text():
-            buf += chunk
-            while "\n\n" in buf:
-                raw, buf = buf.split("\n\n", 1)
-                line = next((l for l in raw.split("\n") if l.startswith("data: ")), None)
-                if line:
-                    import json
-
-                    events.append(json.loads(line[6:]))
-    return [e for e in events if e.get("type") != "done"]
-
-
-def _get_text(events: list[dict]) -> str:
-    replies = [e.get("text", "") for e in events if e.get("type") == "reply"]
-    return "\n".join(replies)
+async def chat_turn(c, session_id, message, *, pending_id=None):
+    events = await rl.chat_turn(c, session_id, message, pending_id=pending_id)
+    trace = rl.trace_of(events)
+    if (not isinstance(trace, str) or not trace.strip()
+            or any(e.get("trace_id") != trace or e.get("type") == "error" for e in events)
+            or not rl.reply_text(events).strip()):
+        raise rl.InvalidRun("Нет согласованного ответа SSE")
+    cards = [e for e in events if e.get("type") == "card"]
+    if len(cards) > 1 or (cards and not cards[0].get("pending_id")):
+        raise rl.InvalidRun("Некорректная карточка подтверждения")
+    return events
 
 
 async def check_expectations(c: httpx.AsyncClient, scenario_user: str, turn: dict,
-                             turn_events: list[dict]) -> tuple[bool, str]:
+                             turn_events: list[dict], *, scenario_id=None) -> tuple[bool, str]:
     """Ожидания реплики — по событиям этого хода; состояние — по мокам сейчас.
 
     state без sub проверяется на sub пользователя сценария: объект — его.
@@ -73,28 +56,40 @@ async def check_expectations(c: httpx.AsyncClient, scenario_user: str, turn: dic
     default_sub = user.sub if user else "u_4f2a"
     plan_events = [e for e in turn_events if e.get("type") == "plan"]
     cards = [e for e in turn_events if e.get("type") == "card"]
-    text = _get_text(turn_events)
+    text = rl.reply_text(turn_events)
 
     for token in expect.get("plan_has", []) or []:
-        if not any(token in a for e in plan_events for a in e.get("agents", [])):
+        if not any(token == a.partition(":")[0] for e in plan_events for a in e.get("agents", [])):
             return False, f"в плане нет «{token}»"
     if "card" in expect:
         if expect["card"] and not cards:
             return False, "ожидалась карточка — не пришла"
         if not expect["card"] and cards:
             return False, "карточка не ожидалась, но пришла"
+    def normalized(value):
+        return value.casefold().replace("ё", "е")
+
+    plain = normalized(text)
     for needle in expect.get("reply_contains", []) or []:
-        if needle.lower() not in text.lower():
+        if normalized(needle) not in plain:
             return False, f"в ответе нет «{needle}» (ответ: {text[:120]})"
     for needle in expect.get("reply_not_contains", []) or []:
-        if needle.lower() in text.lower():
+        if normalized(needle) in plain:
             return False, f"в ответе лишнее «{needle}»"
+
+    if scenario_id == "10_read_balance":
+        accounts = await rl.get_accounts(c, rl.sub_of(scenario_user))
+        if not dialog_facts.balance_reply(turn_events, accounts):
+            return False, "Проверьте суммы в ответе и остатки учебных счетов"
+    if scenario_id == "20_kb_card_terms" and not dialog_facts.credit_terms(turn_events):
+        return False, "Не подтверждены условия покупок или источник"
 
     state = expect.get("state", {}) or {}
     if "card_status" in state:
         want = state["card_status"]
         sub = state.get("sub", default_sub)
         r = await c.get(f"{config.STAND_URL}/mock/cards?sub={sub}")
+        r.raise_for_status()
         card = next((k for k in r.json().get("cards", []) if str(k["mask"]) == str(want["mask"])), None)
         actual = card["status"] if card else "not_found"
         if actual != want["status"]:
@@ -103,6 +98,7 @@ async def check_expectations(c: httpx.AsyncClient, scenario_user: str, turn: dic
         want = state["limit"]
         sub = state.get("sub", default_sub)
         r = await c.get(f"{config.STAND_URL}/mock/limits?sub={sub}")
+        r.raise_for_status()
         row = next((l for l in r.json().get("limits", []) if str(l["mask"]) == str(want["mask"])), None)
         actual = row[f"{want['period']}_limit"] if row else None
         if float(actual or 0) != float(want["amount"]):
@@ -112,6 +108,7 @@ async def check_expectations(c: httpx.AsyncClient, scenario_user: str, turn: dic
         want = state["contacts"]
         sub = state.get("sub", default_sub)
         r = await c.get(f"{config.STAND_URL}/mock/clients?sub={sub}")
+        r.raise_for_status()
         body = r.json()
         for key in ("phone", "email"):
             if key in want and body.get(key) != want[key]:
@@ -119,6 +116,7 @@ async def check_expectations(c: httpx.AsyncClient, scenario_user: str, turn: dic
     if "tickets_min" in state:
         sub = state.get("sub", default_sub)
         r = await c.get(f"{config.STAND_URL}/mock/tickets?sub={sub}")
+        r.raise_for_status()
         if len(r.json().get("tickets", [])) < state["tickets_min"]:
             return False, f"тикетов меньше {state['tickets_min']}"
     provider = turn.get("expect", {}).get("provider")
@@ -130,55 +128,84 @@ async def check_expectations(c: httpx.AsyncClient, scenario_user: str, turn: dic
 
         rows = db.fetchall("select distinct provider from llm_calls where trace_id = %s", (trace_id,))
         served = {r["provider"] for r in rows}
-        if provider not in served:
+        if served != {provider}:
             return False, f"ход обслужен {sorted(served)}, ожидался {provider}"
     return True, ""
 
 
-async def run_scenario(c: httpx.AsyncClient, path: Path) -> None:
+async def run_scenario(c: httpx.AsyncClient, path: Path) -> int:
     scenario = yaml.safe_load(path.read_text(encoding="utf-8"))
     name = scenario.get("name", path.stem)
 
     r = await c.post(f"{config.BACKEND_URL}/api/session", json={"user": scenario["user"]})
+    r.raise_for_status()
     session_id = r.json()["session_id"]
 
-    all_events: list[dict] = []
+    traces = set()
     pending_id = None
-    for turn in scenario["turns"]:
+    for number, turn in enumerate(scenario["turns"], 1):
+        if turn["say"].strip().lower() == "да" and not pending_id:
+            raise rl.InvalidRun("Нет показанной карточки для подтверждения")
         events = await chat_turn(c, session_id, turn["say"], pending_id=pending_id)
         for event in events:
             if event["type"] == "card":
                 pending_id = event["pending_id"]
             elif event.get("resolved_pending_id") == pending_id:
                 pending_id = None
-        all_events.extend(events)
-        ok, why = await check_expectations(c, scenario["user"], turn, events)
+        trace = rl.trace_of(events)
+        if trace in traces:
+            raise rl.InvalidRun("Повтор trace_id между репликами")
+        traces.add(trace)
+        ok, why = await check_expectations(c, scenario["user"], turn, events, scenario_id=path.stem)
+        if ok and path.stem == "20_kb_card_terms" and not dialog_facts.vector_search(events, "card_credit_terms"):
+            ok, why = False, "нет подтверждения pgvector для статьи в этом ходе"
         if not ok:
             RESULTS.append((name, False, f"реплика «{turn['say'][:40]}»: {why}"))
-            return
+            return number
 
     RESULTS.append((name, True, ""))
+    return len(traces)
 
 
 async def main() -> int:
     wanted = sys.argv[1:]
-    files = sorted(DIALOGS.glob("*.yaml"))
+    RESULTS.clear()
+    files = [p for p in sorted(DIALOGS.glob("*.yaml"))
+             if not wanted or p.stem.startswith(tuple(wanted))]
+    inventory = {p.stem: len(yaml.safe_load(p.read_text())["turns"]) for p in files}
+    expected = sum(inventory.values())
+    reference = {
+        "10_read_balance": 1, "20_kb_card_terms": 1, "30_explain_charge": 1,
+        "40_block_card_ok": 2, "42_block_card_choose": 1, "50_limit_change": 2,
+        "60_boris_no_write": 1, "70_chat_injection": 1, "72_kb_injection": 1,
+        "80_ticket": 1, "90_escalation": 1,
+    }
+    if not files or not expected or (not wanted and inventory != reference):
+        raise rl.InvalidRun("Проверьте состав матрицы")
+    from evals.profile import verified_profile
+    from inference import setup_pool
+
+    setup_pool()
+    checked = 0
     async with rl.exclusive_client() as c:
+        profile = await verified_profile(c)
         for path in files:
-            if wanted and not any(path.stem.startswith(w) for w in wanted):
-                continue
             await rl.reset(c)
             try:
-                await run_scenario(c, path)
+                checked += await run_scenario(c, path)
             finally:
                 await rl.reset(c)
+
+        if await verified_profile(c) != profile:
+            raise rl.InvalidRun("Профиль сменился во время проверки")
 
     print("\n──── матрица сценариев ────")
     for name, ok, why in RESULTS:
         print(f"[{'ok ' if ok else 'FAIL'}] {name} {why}")
     failed = [r for r in RESULTS if not r[1]]
     print(f"\nитого: {len(RESULTS) - len(failed)}/{len(RESULTS)} зелёные")
-    return 1 if failed else 0
+    print(f"Проверено реплик {checked}/{expected}, пропущено {expected - checked}")
+    return int(bool(failed) or checked != expected or len(RESULTS) != len(files))
 
 
 if __name__ == "__main__":

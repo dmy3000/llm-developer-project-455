@@ -1,175 +1,253 @@
-"""Выпуск версии модельного слоя: тег ставится только на зелёном прогоне.
+"""Выпуск модели на проверенном прогоне текущей ревизии."""
 
-    python -m scripts.release v0.1 --notes "облачный baseline"
-    python -m scripts.release v0.2 --local --launch-args="--threads 8" --notes "Qwen3-8B Q4_K_M, iter 3"
-
-Required check без CI: release проверяет чистый git (кроме runs/) и зелёный
-runs/last на текущем rev — красный прогон блокирует выпуск. Каталог прогона
-runs/<дата_метка> уходит в коммит выпуска вместе с versions.json, поэтому
-выпуск сдвигает HEAD и следующей версии нужен новый прогон. Локальную версию
-подтверждает только прогон, в котором отвечала локаль: она голова пула или
-её выбирает router. Для локальных версий
-считается sha256 GGUF (путь — LLM_LOCAL_MODEL_PATH) и запоминается
-команда запуска. Локальные версии прогоняют smoke-батарею после подъёма
-(check_version.py), облачные — включаются в пул как baseline.
-"""
 from __future__ import annotations
 
 import argparse
 import hashlib
 import json
 import os
+import re
 import shlex
 import subprocess
 import sys
+import tempfile
+from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-from core import config  # noqa: E402,F401  — загружает .env, как у бэкенда
+from core import config  # noqa: E402,F401 — загрузка .env
+from evals.gate import check_thresholds  # noqa: E402
+from scripts.release_identity import is_cloud  # noqa: E402
+
 VERSIONS_FILE = ROOT / "versions.json"
 RUNS_LAST = ROOT / "runs" / "last"
 
 
+def git(*args: str, index=None) -> str:
+    env = dict(os.environ, GIT_INDEX_FILE=str(index)) if index else None
+    result = subprocess.run(["git", *args], cwd=ROOT, env=env, capture_output=True, text=True,
+                            timeout=60, check=True)
+    return result.stdout.strip()
+
+
 def git_rev() -> str:
-    try:
-        out = subprocess.run(["git", "rev-parse", "--short", "HEAD"],
-                             capture_output=True, text=True, cwd=ROOT, timeout=5)
-    except (OSError, subprocess.SubprocessError):
-        return "nogit"  # в контейнере проверки git нет
-    return out.stdout.strip() or "nogit"
+    return git("rev-parse", "--short", "HEAD")
 
 
 def git_dirty() -> bool:
-    """Незакоммиченные изменения вне runs/: прогоны коммитятся вместе с выпуском."""
-    out = subprocess.run(["git", "status", "--porcelain", "--", ".", ":(exclude)runs"],
-                         capture_output=True, text=True, cwd=ROOT)
-    return bool(out.stdout.strip())
-
-
-def run_of_last() -> str:
-    """Каталог прогона, копией которого служит runs/last: runs/<дата_метка>."""
-    try:
-        name = json.loads((RUNS_LAST / "manifest.json").read_text(encoding="utf-8")).get("run", "")
-    except (OSError, ValueError):
-        return ""
-    return f"runs/{name}" if name and (ROOT / "runs" / name).is_dir() else ""
+    return bool(git("status", "--porcelain", "--", ".", ":(exclude)runs")
+                or git("diff", "--cached", "--name-only"))
 
 
 def run_is_green_and_current() -> tuple[bool, str]:
-    """runs/last зелёный и снят на текущем git rev?
-
-    TODO(выпуск): прочитайте runs/last/manifest.json и runs/last/metrics.json.
-    Верните (False, причина), если файлов нет, они не читаются, git_rev
-    манифеста не равен git_rev(), в metrics нет outcome_pass или прогон
-    не прошёл гейт. Гейт уже написан: evals.gate.check_thresholds(RUNS_LAST)
-    возвращает verdict pass или fail и строки с упавшими метриками. Иначе
-    (True, строка с outcome_pass). Причина печатается студенту, поэтому
-    она называет, что сделать дальше.
-    """
-    raise NotImplementedError("TODO(выпуск)")
-
-
-def local_run_problem() -> str:
-    """Пусто, если runs/last снят там, где отвечала локаль; иначе причина отказа."""
+    """Допуск только по полному прогону. Ошибка чтения тоже запрещает выпуск."""
     try:
-        manifest = json.loads((RUNS_LAST / "manifest.json").read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return "runs/last/manifest.json не читается — перезапустите батарею: make eval"
-    head = (manifest.get("provider") or {}).get("name", "")
-    routing = (manifest.get("inference") or {}).get("routing_mode", "off")
-    if head == "local" or routing in ("rule", "prompt"):
-        return ""
-    return (f"прогон снят с головой пула «{head or '?'}» без router: локальную версию подтверждает "
-            "прогон локальной модели — LLM_PROVIDER_ORDER=local,cloud в .env, перезапуск api, make eval")
+        folder = RUNS_LAST.resolve(strict=True)
+        manifest = json.loads((folder / "manifest.json").read_bytes())
+        rev = git_rev()
+        if not rev or rev == "nogit" or manifest.get("git_rev") != rev:
+            return False, "Прогон с другой ревизии — выполните make eval"
+        result = check_thresholds(folder, expected_run_id=manifest.get("run_id"))
+        if result["verdict"] != "pass":
+            return False, "Гейт отклонил прогон — проверьте make gate\n" + "\n".join(result["lines"])
+        if RUNS_LAST.resolve(strict=True) != folder:
+            return False, "Сменился runs/last — проверьте новый прогон"
+        return True, f"Гейт пройден, outcome_pass={result['metrics']['outcome_pass']}"
+    except (OSError, RuntimeError, subprocess.SubprocessError, ValueError, TypeError,
+            KeyError, AttributeError) as exc:
+        return False, f"Проверьте Git и повторите make eval ({type(exc).__name__})"
 
 
 def sha256_of(path: Path) -> str:
-    """TODO(выпуск): sha256 файла в hex, чтение кусками, GGUF весит гигабайты."""
-    raise NotImplementedError("TODO(выпуск)")
+    """Чтение блоками без загрузки весов целиком в память."""
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("version", help="например v0.2")
-    parser.add_argument("--local", action="store_true", help="локальная модель (GGUF + launch)")
-    parser.add_argument("--status", default="candidate", help="baseline | candidate | stable")
-    parser.add_argument("--notes", default="")
-    parser.add_argument("--launch-args", default="",
-                        help='флаги стека сверх базовых, одной строкой: --launch-args="--threads 8"')
-    args = parser.parse_args()
-
-    ok, why = run_is_green_and_current()
-    print(why)
+def checked_run():
+    folder = RUNS_LAST.resolve(strict=True)
+    if (folder.parent != ROOT / "runs" or folder.name == "last"
+            or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._-]*", folder.name)):
+        raise ValueError("Ожидался каталог полного прогона внутри runs/")
+    files = [folder / name for name in ("manifest.json", "metrics.json", "report.md")]
+    if any(p.is_symlink() or not p.is_file() for p in files):
+        raise ValueError("Отсутствует обычный файл прогона")
+    hashes = [sha256_of(p) for p in files]
+    ok, reason = run_is_green_and_current()
     if not ok:
-        print("выпуск блокирован гейтом: тег не ставится")
-        raise SystemExit(1)
-    if git_dirty():
-        print("git dirty: закоммитьте изменения — версия фиксирует rev")
-        raise SystemExit(1)
-    run = run_of_last()
-    if not run:
-        print("в runs/last/manifest.json нет каталога прогона — перезапустите батарею: make eval")
-        raise SystemExit(1)
-    if args.local and (problem := local_run_problem()):
-        print(problem)
-        raise SystemExit(1)
+        raise ValueError(reason)
+    manifest = json.loads(files[0].read_bytes())
+    if (folder != RUNS_LAST.resolve(strict=True) or manifest["run"] != folder.name
+            or hashes != [sha256_of(p) for p in files]):
+        raise ValueError("Прогон изменился при проверке")
+    return manifest, {str(p.relative_to(ROOT)): digest for p, digest in zip(files, hashes)}
 
-    data = json.loads(VERSIONS_FILE.read_text(encoding="utf-8"))
-    release: dict = {
-        "date": datetime.now().isoformat(timespec="seconds"),
-        "git_rev": git_rev(),
-        "run": run,
-        "status": args.status,
-        "notes": args.notes,
-    }
 
+def release_record(args, data, manifest):
+    name = "local" if args.local else "cloud"
+    key = os.getenv(f"LLM_{name.upper()}_MODEL", "").strip()
+    provider = {"name": name, "model": key}
+    if not key or provider != manifest["provider"]:
+        raise ValueError("Провайдер или модель не совпадают с прогоном")
+    from inference import setup_pool
+    from evals.profile import profile
+
+    setup_pool()
+    actual = profile()
+    if any(manifest["profile"].get(k) != v for k, v in actual.items()):
+        raise ValueError("Настройки изменились после прогона")
+    record = dict(date=datetime.now().isoformat(timespec="seconds"), git_rev=manifest["git_rev"],
+                  run="runs/" + manifest["run"], run_id=manifest["run_id"],
+                  status=args.status, notes=args.notes, provider=provider,
+                  model=key if args.local else "cloud-baseline", inference=manifest["inference"])
     if args.local:
-        model_path = os.environ.get("LLM_LOCAL_MODEL_PATH", "")
-        if not model_path or not Path(model_path).exists():
-            print("LLM_LOCAL_MODEL_PATH не задан или файла нет — sha256 не посчитать")
-            raise SystemExit(1)
-        path = Path(model_path)
+        path = Path(os.environ["LLM_LOCAL_MODEL_PATH"]).resolve(strict=True)
+        if not path.is_file() or path.suffix.lower() != ".gguf" or not path.stat().st_size:
+            raise ValueError("Укажите непустой GGUF в LLM_LOCAL_MODEL_PATH")
         digest = sha256_of(path)
-        key = os.environ.get("LLM_LOCAL_MODEL", "local")
-        data.setdefault("models", {})[key] = {
-            "file": path.name,
-            "sha256": digest,
-            "bytes": path.stat().st_size,
-            "path": str(path),
-        }
-        release["model"] = key
-        release["launch"] = {
-            "cmd": "llama-server",
-            "args": shlex.split(args.launch_args),
-            "note": "args — флаги стека сверх базовых из scripts/launch_local.py (--launch-args)",
-        }
-        release["provider"] = {"name": "local", "model": os.environ.get("LLM_LOCAL_MODEL", "")}
-    else:
-        release["model"] = "cloud-baseline"
-        release["provider"] = {
-            "name": "cloud",
-            "model": os.environ.get("LLM_CLOUD_MODEL", ""),
-        }
+        if manifest["profile"].get("num_ctx") != int(os.getenv("LLM_LOCAL_CTX", "16384")):
+            raise ValueError("Контекст не совпадает с прогоном")
+        if manifest["profile"].get("gguf_sha256") != digest:
+            raise ValueError("Файл GGUF не соответствует прогону")
+        model = dict(file=path.name, path=str(path), sha256=digest, bytes=path.stat().st_size)
+        if key in data["models"] and data["models"][key] != model:
+            raise ValueError("Модель с таким alias уже выпущена с другим файлом")
+        data["models"][key] = model
+        stack = actual["stack"]
+        record["launch"] = dict(cmd="llama-server" if stack == "llama.cpp" else stack,
+                                stack=stack, args=shlex.split(args.launch_args),
+                                num_ctx=manifest["profile"]["num_ctx"])
+    is_cloud(record, manifest)
+    return record
 
-    data["releases"][args.version] = release
-    data["current"] = args.version
-    VERSIONS_FILE.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
-    # Прогон-доказательство входит в коммит выпуска вместе с versions.json.
-    subprocess.run(["git", "add", str(VERSIONS_FILE.relative_to(ROOT)), run], cwd=ROOT)
-    commit = subprocess.run(
-        ["git", "commit", "-m", f"release {args.version}: {args.notes or release['model']}"],
-        capture_output=True, text=True, cwd=ROOT,
-    )
-    if commit.returncode == 0:
-        subprocess.run(["git", "tag", args.version], cwd=ROOT)
-        print(f"выпущено {args.version}: тег поставлен, current обновлён")
-    else:
-        print(f"versions.json записан, но коммит не создан: {commit.stderr.strip()[:120]}")
-        print(f"тег поставьте вручную: git tag {args.version}")
-    raise SystemExit(0)
+@contextmanager
+def locked_index():
+    """Обычный индекс сохраняет в том числе чужие staged-файлы при откате."""
+    if os.environ.get("GIT_INDEX_FILE"):
+        raise ValueError("Для выпуска нужен штатный индекс Git")
+    index = ROOT / git("rev-parse", "--git-path", "index")
+    lock = index.with_name(index.name + ".lock")
+    stream = lock.open("xb")
+    try:
+        with stream:
+            stream.write(index.read_bytes())
+        yield lock
+        lock.replace(index)
+    except BaseException:
+        lock.unlink(missing_ok=True)
+        raise
+
+
+def commit_registry(data, head, message, *, evidence=None, tag=None):
+    """Проверяем снимок отдельно. Активируем реестр только после подтверждения Git."""
+    payload = (json.dumps(data, ensure_ascii=False, indent=2) + "\n").encode()
+    hashes = {**(evidence or {}), "versions.json": hashlib.sha256(payload).hexdigest()}
+    before = VERSIONS_FILE.read_bytes()
+
+    def unchanged():
+        if VERSIONS_FILE.is_symlink() or VERSIONS_FILE.read_bytes() != before:
+            raise ValueError("Реестр изменился во время операции")
+        if evidence and RUNS_LAST.resolve() != ROOT / data["releases"][tag]["run"]:
+            raise ValueError("Изменился runs/last")
+
+    with tempfile.TemporaryDirectory(dir=ROOT, prefix=".release-") as work:
+        candidate = Path(work) / "versions.json"
+        candidate.write_bytes(payload)
+        draft = Path(work) / "index"
+        with locked_index() as pending:
+            if (git("rev-parse", "HEAD") != head or git("status", "--porcelain", "--", "versions.json")
+                    or (tag and git("diff", "--cached", "--name-only"))):
+                raise ValueError("Изменились HEAD, индекс или реестр")
+            git("read-tree", head, index=draft)
+            if evidence:
+                git("add", "--", *evidence, index=draft)
+            blob = git("hash-object", "-w", str(candidate))
+            git("update-index", "--add", "--cacheinfo", f"100644,{blob},versions.json", index=draft)
+            tree = git("write-tree", index=draft)
+            if git("diff", "--name-only", head, tree).splitlines() != sorted(hashes):
+                raise ValueError("Неожиданный состав снимка")
+            for path, digest in hashes.items():
+                content = subprocess.check_output(["git", "show", f"{tree}:{path}"], cwd=ROOT, timeout=10)
+                if hashlib.sha256(content).hexdigest() != digest:
+                    raise ValueError("Содержимое снимка не совпадает с проверенным прогоном")
+            # Обновляем в копии обычного индекса только файлы операции.
+            entries = subprocess.check_output(["git", "ls-tree", "-z", tree, "--", *hashes],
+                                              cwd=ROOT, timeout=10)
+            subprocess.run(["git", "update-index", "-z", "--index-info"], input=entries,
+                           cwd=ROOT, env=dict(os.environ, GIT_INDEX_FILE=str(pending)),
+                           timeout=10, check=True)
+            unchanged()
+            if git("rev-parse", "HEAD") != head or git("write-tree", index=draft) != tree:
+                raise ValueError("Изменились HEAD или индекс перед коммитом")
+            git("commit", "-m", message, index=draft)
+            commit = git("rev-parse", "HEAD")
+            if git("rev-parse", commit + "^") != head or git("rev-parse", commit + "^{tree}") != tree:
+                raise ValueError(f"Проверьте состав коммита {commit}")
+            unchanged()
+            if tag:
+                git("tag", tag, commit)
+                if git("rev-parse", "refs/tags/" + tag) != commit:
+                    raise ValueError("Не подтверждён тег выпуска")
+            unchanged()
+            if git("rev-parse", "HEAD") != commit or candidate.read_bytes() != payload:
+                raise ValueError("Изменились HEAD или подготовленный реестр")
+        unchanged()
+        candidate.replace(VERSIONS_FILE)
+    return commit
+
+
+def git_state(version):
+    try:
+        head = git("rev-parse", "HEAD")
+        staged = bool(git("diff", "--cached", "--name-only"))
+        tag = git("tag", "--list", "--", version) or "—"
+        active = json.loads(VERSIONS_FILE.read_bytes()).get("current")
+        return f"HEAD={head}, staged={staged}, tag={tag}, current={active!r}"
+    except (OSError, ValueError, AttributeError, subprocess.SubprocessError):
+        return "Не удалось сверить Git и реестр. Проверьте git status, HEAD, тег и versions.json."
+
+
+def publish(args):
+    version = args.version
+    if not re.fullmatch(r"v\d+\.\d+(?:\.\d+)?", version):
+        raise ValueError("Ожидалась версия vX.Y или vX.Y.Z")
+    if git_dirty():
+        raise ValueError("Нужны чистые исходники и пустой индекс Git")
+    head = git("rev-parse", "HEAD")
+    if VERSIONS_FILE.is_symlink() or not VERSIONS_FILE.is_file():
+        raise ValueError("Нужен обычный файл versions.json")
+    data = json.loads(VERSIONS_FILE.read_bytes())
+    if version in data["releases"] or git("tag", "--list", version):
+        raise ValueError("Версия или тег уже существует")
+    manifest, evidence = checked_run()
+    data["releases"][version] = release_record(args, data, manifest)
+    data["current"] = version
+    if git_dirty() or git("rev-parse", "HEAD") != head or checked_run() != (manifest, evidence):
+        raise ValueError("Изменились исходники, индекс или прогон")
+    commit = commit_registry(data, head, f"Release {version} ({args.status})",
+                             evidence=evidence, tag=version)
+    print(f"Выпущено {version}, тег {commit}, прогон {manifest['run']}")
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("version")
+    parser.add_argument("--local", action="store_true")
+    parser.add_argument("--status", choices=("baseline", "candidate", "stable"), default="candidate")
+    parser.add_argument("--notes", default="")
+    parser.add_argument("--launch-args", default="")
+    args = parser.parse_args()
+    try:
+        publish(args)
+    except (ValueError, KeyError, TypeError, AttributeError, OSError, RuntimeError,
+            subprocess.SubprocessError) as exc:
+        reason = str(exc) if type(exc) is ValueError else type(exc).__name__
+        if isinstance(exc, subprocess.CalledProcessError):
+            reason += " git " + exc.cmd[1]
+        sys.exit(f"Выпуск остановлен ({reason}). {git_state(args.version)}")
 
 
 if __name__ == "__main__":

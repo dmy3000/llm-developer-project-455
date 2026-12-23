@@ -254,13 +254,17 @@ def commission_rules(product: str | None = None) -> list[dict]:
 # ── Обращения ────────────────────────────────────────────────────────────
 
 def create_ticket(sub: str, subject: str, note: str) -> dict:
-    row = db.fetchone(
-        "insert into tickets(id, sub, subject, note)"
-        " values ('t_' || lpad((floor(random() * 1679616))::text, 4, '0'), %s, %s, %s)"
-        " returning id",
-        (sub, subject, note),
-    )
-    return {"ticket_id": row["id"], "status": "open"}
+    # Занятый при импорте номер пропускаем. При неизвестном исходе вставки
+    # повторять её нельзя — ошибка соединения должна дойти до вызывающего кода.
+    while True:
+        row = db.fetchone(
+            "insert into tickets(id, sub, subject, note)"
+            " values ('t_' || nextval('ticket_number_seq'), %s, %s, %s)"
+            " on conflict (id) do nothing returning id, status",
+            (sub, subject, note),
+        )
+        if row is not None:
+            return {"ticket_id": row["id"], "status": row["status"]}
 
 
 def tickets(sub: str | None = None) -> list[dict]:

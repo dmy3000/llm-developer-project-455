@@ -1,13 +1,17 @@
 """Расширение разговорных запросов банковскими терминами для Nomic."""
 import re
 
-from kb import build_snapshot as builder, snapshot
+from kb import build_snapshot as builder, snapshot, terms
 
 
 def concept(query: str) -> str | None:
     text = query.casefold().replace("ё", "е")
+    if request := terms.resolve(text):
+        if request.debit_grace:
+            return request.article["title"]
+        return "кредитная карта льготный период" if request.article else None
     if re.search(r"беспроцентн|без\s+(?:начисления\s+)?процент|грейс", text):
-        if not re.search(r"вклад|депозит|рассрочк|ипотек", text):
+        if not re.search(r"вклад|депозит|рассрочк|ипотек|дебетов", text):
             return "кредитная карта льготный период"
     if re.search(r"перевод|перевес|отправ|перечисл", text):
         if re.search(r"сутк|дневн|за день|в день|ежеднев", text):

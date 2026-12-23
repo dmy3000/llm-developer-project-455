@@ -3,8 +3,8 @@
     python -m scripts.rollback v0.1
 
 «Откат — тоже прогон»: rollback переключает current в versions.json,
-коммитит это переключение и запускает smoke-батарею; зелёный прогон =
-откат подтверждён. Красный — возврату нет доверия: переключение уже
+коммитит переключение и запускает предварительную smoke-батарею.
+При ошибке переключение уже
 закоммичено, разбирайтесь, почему прежняя версия не зелёная. Статус версии
 откат не меняет, его задаёт только release --status. После отката
 перезапустите api с порядком провайдеров версии и запустите make verify.
@@ -13,13 +13,56 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import subprocess
 import sys
 from datetime import datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+from scripts import release  # noqa: E402
+from scripts.release_identity import is_cloud  # noqa: E402
+
 VERSIONS_FILE = ROOT / "versions.json"
+
+
+def switch(version):
+    if not re.fullmatch(r"v\d+\.\d+(?:\.\d+)?", version):
+        raise ValueError("Некорректная версия")
+    head = release.git("rev-parse", "HEAD")
+    if (VERSIONS_FILE.is_symlink() or release.git("status", "--porcelain", "--", "versions.json")
+            or VERSIONS_FILE.read_text().strip() != release.git("show", head + ":versions.json")):
+        raise ValueError("versions.json расходится с HEAD или индексом")
+    data = json.loads(release.git("show", head + ":versions.json"))
+    target = data["releases"].get(version)
+    if not target:
+        raise ValueError("Версия не найдена")
+    tag = "refs/tags/" + version
+    tagged = json.loads(release.git("show", tag + ":versions.json"))
+    if tagged["current"] != version or tagged["releases"][version] != target:
+        raise ValueError("Целевая запись не соответствует тегу")
+    run = (ROOT / target["run"]).resolve()
+    if run.parent != ROOT / "runs" or run.name == "last":
+        raise ValueError("Некорректный каталог выпуска")
+    manifest = json.loads(release.git("show", tag + ":" + target["run"] + "/manifest.json"))
+    cloud = is_cloud(target, manifest)
+    if not cloud and data["models"][target["model"]] != tagged["models"][target["model"]]:
+        raise ValueError("Модель не соответствует тегу")
+
+    previous = data["current"]
+    if version != previous:
+        data["current"] = version
+        data.setdefault("_rollbacks", []).append({
+            "date": datetime.now().isoformat(timespec="seconds"),
+            "from": previous,
+            "to": version,
+        })
+        release.commit_registry(data, head, f"Roll back {previous} to {version}")
+        print(f"current: {previous} → {version}")
+    else:
+        print(f"{version} уже current, повторяем проверку")
+    return cloud
 
 
 def main() -> None:
@@ -27,54 +70,32 @@ def main() -> None:
     parser.add_argument("version", help="версия, к которой откатываемся")
     args = parser.parse_args()
 
-    data = json.loads(VERSIONS_FILE.read_text(encoding="utf-8"))
-    target = data.get("releases", {}).get(args.version)
-    if target is None:
-        print(f"версия {args.version} не найдена; есть: {', '.join(data.get('releases', {}))}")
-        raise SystemExit(1)
-    previous = data.get("current", "")
-    if args.version == previous:
-        print(f"{args.version} уже current")
-        raise SystemExit(0)
-
-    data["current"] = args.version
-    data.setdefault("_rollbacks", []).append({
-        "date": datetime.now().isoformat(timespec="seconds"),
-        "from": previous,
-        "to": args.version,
-    })
-    VERSIONS_FILE.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    print(f"current: {previous} → {args.version}")
-
-    # Откат фиксируется коммитом, как выпуск: иначе грязное дерево блокирует следующий release.
     try:
-        commit = subprocess.run(
-            ["git", "commit", "-m", f"rollback {previous} → {args.version}",
-             "--", str(VERSIONS_FILE.relative_to(ROOT))],
-            capture_output=True, text=True, cwd=ROOT, check=False,
-        )
-        committed = commit.returncode == 0
-    except OSError:
-        committed = False
-    if not committed:
-        print("versions.json записан, но коммит не создан: закоммитьте его до следующего выпуска")
-
-    if target.get("model") == "cloud-baseline":
+        cloud = switch(args.version)
+    except (ValueError, KeyError, TypeError, AttributeError, OSError, subprocess.SubprocessError) as exc:
+        reason = str(exc) if type(exc) is ValueError else type(exc).__name__
+        state = release.git_state(args.version) if re.fullmatch(r"v[0-9.]+", args.version) else ""
+        raise SystemExit(f"Откат остановлен ({reason}). {state}") from exc
+    if cloud:
         print("перезапустите api с LLM_PROVIDER_ORDER=cloud,local, затем make verify")
     else:
         print("перезапустите локальный сервер: python -m scripts.launch_local --check")
         print("и api с LLM_PROVIDER_ORDER=local,cloud, затем make verify")
 
-    print("подтверждение прогоном: smoke-батарея…")
+    print("Предварительная smoke-батарея до перезапуска API…")
     import asyncio
 
     from evals.smoke_battery import main_async as battery_main
 
-    failed = asyncio.run(battery_main())
+    try:
+        failed = asyncio.run(battery_main())
+    except Exception as exc:
+        raise SystemExit(f"current={args.version}, предварительная проверка прервана "
+                         f"({type(exc).__name__})") from exc
     if failed == 0:
-        print(f"откат на {args.version} подтверждён прогоном")
+        print(f"В реестре активна версия {args.version}. Подтвердите откат через make verify после перезапуска API")
         raise SystemExit(0)
-    print("smoke-батарея красная: откату нет доверия — разберитесь, почему прежняя версия не зелёная")
+    print(f"current={args.version}, предварительная smoke-батарея не пройдена")
     raise SystemExit(1)
 
 

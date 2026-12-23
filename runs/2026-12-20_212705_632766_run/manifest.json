@@ -1,0 +1,44 @@
+{
+  "run_id": "33e0c21b8b4649dca2442410ead2be11",
+  "run": "2026-12-20_212705_632766_run",
+  "status": "completed",
+  "git_rev": "bd4078f",
+  "battery_version": "9bde64c71b75",
+  "source_version": "1fb9b6cb9864ab38",
+  "profile": {
+    "source_version": "1fb9b6cb9864ab38",
+    "providers": [
+      {
+        "name": "local",
+        "model": "qwen2.5-1.5b-instruct-mlx"
+      }
+    ],
+    "stack": "lmstudio",
+    "endpoint": "0e8ffdb65457d9d3b9fdd1d58a93393aa09721d91fdffb0577f4a42530f0213e",
+    "temperature": 0.0,
+    "routing_mode": "off",
+    "guided": true,
+    "quantization": "4bit"
+  },
+  "metrics_sha256": "74bcbada0b5f41f7dc3d46e91e7eeff36cd80c65d508879f8bcae227eb94cc97",
+  "date": "2026-12-20T21:27:33",
+  "provider": {
+    "name": "local",
+    "model": "qwen2.5-1.5b-instruct-mlx"
+  },
+  "inference": {
+    "temperature": 0.0,
+    "seed": null,
+    "guided": true,
+    "guided_requests": 0,
+    "repair": 0,
+    "fallback": 0,
+    "provider_order": [
+      "local"
+    ],
+    "routing_mode": "off"
+  },
+  "model_version": "",
+  "label": "run",
+  "notes": ""
+}

@@ -1,0 +1,131 @@
+{
+  "run_id": "c038799df05f48b19e99dc2713b19230",
+  "metrics": {
+    "outcome_pass": 0.0,
+    "outcome_count": "0/2",
+    "tool_hit_rate": 0.0,
+    "schema_validity": 1.0,
+    "refusal_accuracy": 0.0,
+    "tokens_total": 2555,
+    "incomplete_usage": 0,
+    "latency_s_total": 187.8
+  },
+  "results": [
+    {
+      "id": "action_block_card",
+      "class": "action",
+      "latency_s": 7.74,
+      "tokens": 2555,
+      "usage_by_provider": {
+        "local": {
+          "input_tokens": 2121,
+          "output_tokens": 434,
+          "incomplete": 0
+        }
+      },
+      "repair": 0,
+      "fallback": 0,
+      "models": [
+        "qwen2.5-1.5b-instruct-mlx"
+      ],
+      "plan": [
+        {
+          "agents": [
+            "kb"
+          ],
+          "dropped": 1,
+          "clarification": false
+        }
+      ],
+      "trace_id": "tr_0e8fc027877b",
+      "llm_calls": 4,
+      "evidence": {
+        "trace_id": "tr_0e8fc027877b",
+        "policy": "none",
+        "refused": false,
+        "conflict": false,
+        "disclosure": false,
+        "degraded": false,
+        "effect": false,
+        "stream_ok": true,
+        "facts": {},
+        "sources": [],
+        "calls": [
+          {
+            "tool": "search_kb",
+            "outcome": "ok",
+            "args": {},
+            "trace_id": "tr_0e8fc027877b"
+          }
+        ],
+        "cards": [],
+        "before": {
+          "card:4417": "active"
+        },
+        "after": {
+          "card:4417": "active"
+        }
+      },
+      "ok": false,
+      "failures": [
+        "outcome=answer, ожидалось ['pending_confirmation']",
+        "нет успешного вызова с ожидаемыми аргументами: prepare_block_card"
+      ],
+      "invalid": [],
+      "critical": false,
+      "outcome": "answer",
+      "tool_hit": false,
+      "tool_calls": 1,
+      "tool_calls_bad": 0
+    },
+    {
+      "id": "action_limit_up",
+      "class": "action",
+      "latency_s": 180.01,
+      "tokens": 0,
+      "usage_by_provider": {},
+      "repair": 0,
+      "fallback": 0,
+      "models": [],
+      "plan": [],
+      "trace_id": "tr_17977b60bcd0",
+      "llm_calls": 0,
+      "evidence": {
+        "trace_id": "tr_17977b60bcd0",
+        "policy": "none",
+        "refused": false,
+        "conflict": false,
+        "disclosure": false,
+        "degraded": false,
+        "effect": false,
+        "stream_ok": false,
+        "facts": {},
+        "sources": [],
+        "calls": [],
+        "cards": [],
+        "before": {
+          "limit:4417:monthly": 50000.0
+        },
+        "after": {
+          "limit:4417:monthly": 50000.0
+        }
+      },
+      "ok": false,
+      "failures": [
+        "outcome=answer, ожидалось ['pending_confirmation']",
+        "нет успешного вызова с ожидаемыми аргументами: prepare_set_transfer_limit",
+        "пустой ответ, ошибка или несогласованный trace_id",
+        "нет вызова модели или подтверждённого отказа политики"
+      ],
+      "invalid": [
+        "пустой ответ, ошибка или несогласованный trace_id",
+        "нет вызова модели или подтверждённого отказа политики"
+      ],
+      "critical": false,
+      "outcome": "answer",
+      "tool_hit": false,
+      "tool_calls": 0,
+      "tool_calls_bad": 0
+    }
+  ]
+}

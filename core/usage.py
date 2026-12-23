@@ -1,18 +1,22 @@
 """Хранилище генераций. Источник данных заменяется отдельно от банка и аудита."""
-from core import db
+from core import capture, db
 
 
 def record(values: tuple) -> None:
-    db.execute(
+    sql = (
         "insert into llm_calls(trace_id, agent, model, provider, model_version,"
-        " input_tokens, output_tokens, latency_ms) values (%s,%s,%s,%s,%s,%s,%s,%s)",
-        values,
+        " input_tokens, output_tokens, latency_ms) values (%s,%s,%s,%s,%s,%s,%s,%s)"
     )
+    if capture.active():
+        row = db.fetchone(sql + " returning id", values)
+        capture.save(row["id"], values)
+    else:
+        db.execute(sql, values)
 
 
 def for_trace(trace_id: str) -> list[dict]:
     return db.fetchall(
-        "select trace_id, provider, model, input_tokens, output_tokens from llm_calls"
+        "select trace_id, agent, provider, model, model_version, input_tokens, output_tokens from llm_calls"
         " where trace_id=%s order by id", (trace_id,),
     )
 

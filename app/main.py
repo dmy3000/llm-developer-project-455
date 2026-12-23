@@ -31,6 +31,8 @@ async def lifespan(app: FastAPI):
     from inference import setup_pool
 
     providers = setup_pool()  # пул провайдеров из .env (порядок LLM_PROVIDER_ORDER)
+    from evals.profile import profile
+    app.state.profile = profile()
     config.MODEL_NAME = providers[0].model  # модель по умолчанию для сборки агентов
     try:
         yield
@@ -53,7 +55,9 @@ async def health(request: Request) -> dict:
     if owner := request.headers.get("x-eval-owner"):
         from core import db
         idle = not any(s.turn_lock.locked() for s in sessions.SESSIONS.values())
-        return {"eval_ready": idle and db.eval_owner_present(owner)}
+        if idle and db.eval_owner_present(owner):
+            return {"eval_ready": True, "profile": app.state.profile}
+        return {"eval_ready": False}
     return {"status": "ok", "service": "backend"}
 
 
@@ -86,6 +90,19 @@ async def decide_card(pending_id: str, body: dict) -> dict:
         return await orchestrator.decide(session, pending_id, answer, input_ok=True)
 
 
+def _eval_request(request: Request) -> bool:
+    from core import db
+
+    owner = getattr(request, "headers", {}).get("x-eval-owner")
+    if not owner:
+        return False
+    try:
+        db.demo_target()
+    except db.StandBusy:
+        return False
+    return db.eval_owner_present(owner)
+
+
 @app.post("/api/chat")
 async def chat(request: Request) -> StreamingResponse:
     body = await request.json()
@@ -104,7 +121,12 @@ async def chat(request: Request) -> StreamingResponse:
     async def run() -> None:
         try:
             async with session.turn() as trace_id:
+                if _eval_request(request):
+                    session.kb_searches = []
+
                 async def emit(event: dict) -> None:
+                    if event.get("type") == "reply" and getattr(session, "kb_searches", None):
+                        event = dict(event, kb_searches=list(session.kb_searches))
                     await queue.put({**event, "trace_id": trace_id})
 
                 try:

@@ -52,4 +52,59 @@ async def service_fee(message: str, runs: list[dict], tools: list) -> str | None
                and "«" in r["product"] and r["product"][r["product"].index("«"):] in txn["description"]]
     if len(matched) != 1:
         return fact + " Не удалось однозначно сопоставить тариф."
-    return fact + " " + matched[0]["product"] + ". Условия тарифа — " + matched[0]["description"] + "."
+    return (fact + " " + matched[0]["product"] + ". Условия тарифа — " + matched[0]["description"]
+            + ". Источники — выписка по счёту и тариф банка.")
+
+
+def cash_amount(message: str) -> int | None:
+    """Один вопрос о фактическом списании и тарифе стороннего банкомата."""
+    text = message.casefold()
+    numbers = re.findall(r"\d+", text)
+    if (len(numbers) != 1 or len(numbers[0]) > 12
+            or not re.search(r"\b\d+\s*(?:руб|₽)", text)
+            or re.search(r"\b(?:не|без|оспор\w*|отмен\w*|оформ\w*|верни\w*)\b", text)
+            or not all(re.search(part, text) for part in (
+                "сняти", "банкомат", "чуж|другого банка|сторонн", "операци", "правил|тариф", "комисси"))):
+        return None
+    return int(numbers[0]) or None
+
+
+async def cash_read(agent, tools, amount):
+    """Каждый шаг выполняется один раз через штатный инструмент с проверкой прав."""
+    if agent == "ops":
+        name = "find_transactions"
+        args = dict(category="Комиссии", amount_min=amount, amount_max=amount, direction="out")
+    elif agent == "kb":
+        name = "search_kb"
+        args = dict(query="Правила комиссий банка. Снятие наличных в банкоматах других банков", limit=2)
+    else:
+        raise ValueError("Неизвестный шаг проверки комиссии")
+    tool = next((t for t in tools if t.name == name), None)
+    if not tool:
+        return {"report": "Нет доступа", "tools": []}
+    result = json.loads(await tool.on_invoke_tool(None, json.dumps(args, ensure_ascii=False)))
+    return {"report": "", "tools": [dict(tool=name, args=args, result=result)]}
+
+
+def cash_reply(runs, amount):
+    failed = "Не удалось сверить списание с тарифом. Уточните дату операции.", None
+    if len(runs) != 2 or any(len(run["tools"]) != 1 for run in runs):
+        return failed
+    ops, kb = [run["tools"][0]["result"] for run in runs]
+    if any("error" in data or data.get("ok") is False for data in (ops, kb)):
+        return failed
+    matches = [t for t in ops.get("transactions", []) if t.get("status") == "completed"
+               and t.get("category") == "Комиссии" and t.get("direction") == "out"
+               and t.get("amount") == amount and "снятие в банкомате другого банка" in t["description"].lower()]
+    if len(matches) != 1:
+        return failed
+    txn = matches[0]
+    for hit in kb.get("results", []):
+        if hit.get("source") not in {"commission_rules", "card_debit_terms"}:
+            continue
+        rule = re.search(r"в банкоматах других банков — (?:комиссия )?(\d+) ₽ за операцию",
+                         " ".join(hit["text"].lower().split()))
+        if rule and int(rule[1]) == amount:
+            return (f'{txn["ts"][:10]} списано {amount} ₽ за {txn["description"]}. '
+                    f'По тарифу {rule[0]}. Источник: {hit["source"]}.', txn["txn_id"])
+    return failed
