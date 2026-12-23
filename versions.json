@@ -1,5 +1,5 @@
 {
-  "current": "v0.1",
+  "current": "v0.3",
   "models": {
     "qwen3-4b-instruct-2507": {
       "file": "Qwen3-4B-Instruct-2507-Q4_K_M.gguf",
@@ -59,6 +59,52 @@
           "cloud"
         ],
         "routing_mode": "off"
+      },
+      "launch": {
+        "cmd": "lmstudio",
+        "stack": "lmstudio",
+        "args": [],
+        "num_ctx": 8192
+      }
+    },
+    "v0.3": {
+      "date": "2026-12-23T10:22:22",
+      "git_rev": "a07c020",
+      "run": "runs/2026-12-23_101850_848238_step7-live-v03",
+      "run_id": "d17ed307a6864e9fafe1a977e33a490f",
+      "status": "candidate",
+      "notes": "ROUTING_MODE=rule",
+      "provider": {
+        "name": "local",
+        "model": "qwen3-4b-instruct-2507"
+      },
+      "model": "qwen3-4b-instruct-2507",
+      "inference": {
+        "temperature": 0.0,
+        "seed": null,
+        "guided": true,
+        "guided_requests": 0,
+        "repair": 0,
+        "fallback": 0,
+        "provider_order": [
+          "local",
+          "cloud"
+        ],
+        "routing_mode": "rule",
+        "routing_models": [
+          {
+            "name": "local",
+            "model": "qwen3-4b-instruct-2507"
+          },
+          {
+            "name": "cloud",
+            "model": "deepseek/deepseek-v3.2"
+          },
+          {
+            "name": "local",
+            "model": "qwen2.5-1.5b-instruct-mlx"
+          }
+        ]
       },
       "launch": {
         "cmd": "lmstudio",
