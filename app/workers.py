@@ -160,28 +160,26 @@ def cards_only(message: str) -> bool:
     return bool(words & cards and words & request and words <= cards | request | modifiers)
 
 
-async def prepare_explicit_limit(message, run, tools):
-    """Если агент только ответил текстом, распознаём полную команду клиента."""
-    if run["tools"]:
-        return run  # В том числе при отказе PDP или неизвестном результате.
-    tool = next((t for t in tools if t.name == "prepare_set_transfer_limit"), None)
-    if tool is None:
-        return run
+def explicit_action(message: str):
+    """Разбираем только полную команду клиента после выбора агента действий."""
+    text = " ".join(message.casefold().split())
+    block = re.fullmatch(r"(?:за)?блокируй(?:те)? (?:мою )?карту [•*]?([0-9]{4})[.!]?", text)
+    if block:
+        return "prepare_block_card", {"mask": block[1]}
     match = re.fullmatch(
         r"(?:подними|увеличь|поставь|установи|измени|снизь) "
         r"(дневной|суточный|месячный) лимит (?:переводов|на переводы) "
         r"(?:по|на) карте [•*]?([0-9]{4}) до "
         r"([1-9][0-9]{0,8}|[1-9][0-9]{0,2}(?: [0-9]{3}){1,2})"
         r"(?: (?:рублей|рубля|рубль|руб|₽))?[.!]?",
-        " ".join(message.casefold().split()),
+        text,
     )
     if not match:
-        return run
+        return None
     period, mask, amount = match.groups()
     args = dict(mask=mask, period="monthly" if period == "месячный" else "daily",
                 amount=int(amount.replace(" ", "")))
-    result = json.loads(await tool.on_invoke_tool(None, json.dumps(args)))
-    return dict(run, tools=[dict(tool=tool.name, args=args, result=result)], report="")
+    return "prepare_set_transfer_limit", args
 
 
 async def card_list(run, tools):

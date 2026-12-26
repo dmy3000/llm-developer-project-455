@@ -10,7 +10,7 @@ from evals.profile import profile
 from inference import PROVIDERS, degrade, setup_pool
 
 
-async def _check(c):
+async def _check(c, notice=degrade.NONE_NOTICE):
     async def session(login):
         r = await c.post(config.BACKEND_URL + "/api/session", json={"user": login})
         r.raise_for_status()
@@ -30,7 +30,7 @@ async def _check(c):
         assert text.strip()
         numbers = re.findall(r"\bt_\d+\b", text)
         if numbers:
-            assert len(numbers) == 1 and text.startswith(degrade.NONE_NOTICE)
+            assert len(numbers) == 1 and text.startswith(notice)
         return numbers
 
     a, b, other = await asyncio.gather(session("anna"), session("anna"), session("boris"))

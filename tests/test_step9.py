@@ -356,7 +356,7 @@ def test_probe_refuses_invalid_and_expires(monkeypatch):
     ("Подними месячный лимит переводов по карте 4417 до 200 000 рублей?", None),
     ("Подними месячный лимит переводов по карте 4417 до 200 000 и заблокируй карту", None),
 ])
-def test_explicit_limit_after_missing_call(monkeypatch, msg, expected):
+def test_explicit_limit_no_retry_after_denial(monkeypatch, msg, expected):
     s = session()
     s.trace_id = "one"
     step = NS(agent="actions", task="Подними лимит по карте 9999 до 1000")
@@ -367,24 +367,35 @@ def test_explicit_limit_after_missing_call(monkeypatch, msg, expected):
     monkeypatch.setattr(orchestrator, "build_editor", lambda *_: NS())
     monkeypatch.setattr(orchestrator, "editor_task", lambda *_: "editor")
     monkeypatch.setattr(orchestrator, "_finish_reply", AsyncMock())
-    async def run(calls):
-        monkeypatch.setattr(orchestrator, "run_agent",
-                            AsyncMock(return_value={"tools": calls, "report": "готово"}))
+    agent = AsyncMock(return_value={"tools": [], "report": "готово"})
+    monkeypatch.setattr(orchestrator, "run_agent", agent)
+    async def run():
         await orchestrator._model_turn(s, msg, AsyncMock(), "action", None)
-    asyncio.run(run([]))
+    asyncio.run(run())
     if expected:
         prepare.on_invoke_tool.assert_awaited_once()
         args = json.loads(prepare.on_invoke_tool.await_args.args[1])
         assert (args["mask"], args["period"], args["amount"]) == expected
         prepare.on_invoke_tool.reset_mock()
-        asyncio.run(run([dict(tool=prepare.name, result={"card_denied": True})]))
+        # Отказ приходит из обёртки prepare. Второй попытки через агента быть не должно.
+        prepare.on_invoke_tool.return_value = '{"card_denied":true}'
+        asyncio.run(run())
+        prepare.on_invoke_tool.assert_awaited_once()
+        agent.assert_not_awaited()
+        assert s.candidate is None
+        assert "Не удалось подготовить" in orchestrator._finish_reply.await_args.args[2]
+        prepare.on_invoke_tool.reset_mock()
+        # Уже обработанный ответ сервера также запрещает повторную подготовку.
+        s.action_result = (prepare.name, args, '{"card_denied":true}')
+        asyncio.run(run())
         prepare.on_invoke_tool.assert_not_awaited()
+        s.action_result = None
         s.guard_state["ok"] = False
-        asyncio.run(run([]))
+        asyncio.run(run())
         prepare.on_invoke_tool.assert_not_awaited()
         s.guard_state["ok"] = True
         worker.tools.clear()
-        asyncio.run(run([]))
+        asyncio.run(run())
     prepare.on_invoke_tool.assert_not_awaited()
 
 

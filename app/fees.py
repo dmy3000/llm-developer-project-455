@@ -5,24 +5,38 @@ import json
 import re
 from datetime import date
 
+_MONTHS = "январе феврале марте апреле мае июне июле августе сентябре октябре ноябре декабре".split()
+_PERIOD = re.compile(r"\bв (" + "|".join(_MONTHS) + r")\b")
+
+
+def ambiguous_fee(message: str) -> bool:
+    text = message.casefold()
+    return ("обслуживан" in text and "карт" in text
+            and bool(re.search(r"\b(?:списали|сняли|удержали)\b", text))
+            and len(re.findall(r"\b(?:" + "|".join(_MONTHS) + r")\b", text)) > 1)
+
 
 def fee_period(message: str) -> str | None:
     """Только одиночный вопрос о списанной сумме за конкретный месяц."""
-    months = "январе феврале марте апреле мае июне июле августе сентябре октябре ноябре декабре".split()
     text = " ".join(message.casefold().split())
-    match = re.fullmatch(
-        r"(?:почему|за что) (?:у меня )?в (" + "|".join(months) + r") "
-        r"(?:списали|сняли|удержали) [1-9][0-9]{0,11} (?:₽|рублей|рубля|рубль|руб\.?) "
-        r"за обслуживание карт(?:ы|очки)[?.!]*", text)
-    if match:
-        return f"{date.today().year}-{months.index(match[1]) + 1:02d}"
+    # Месяц и указание плательщика могут стоять до или после глагола.
+    found = _PERIOD.findall(text)
+    if len(found) != 1:
+        return None
+    rest = re.sub(r"\b(?:у|с) меня\b", "", _PERIOD.sub("", text), count=1)
+    rest = " ".join(rest.split()).rstrip("?.! ")
+    if re.fullmatch(r"(?:почему|за что) (?:списали|сняли|удержали) "
+                    r"[1-9][0-9]{0,11}\s*(?:₽|рублей|рубля|рубль|руб\.?) "
+                    r"за обслуживание карт(?:ы|очки)", rest):
+        return f"{date.today().year}-{_MONTHS.index(found[0]) + 1:02d}"
     return None
 
 
 async def service_fee(message: str, runs: list[dict], tools: list) -> str | None:
     """Для одного указанного списания используем только проверяемые факты."""
     question = message.lower()
-    if "обслуживан" not in question or not re.search(r"спис|снял|комисси", question):
+    if ("обслуживан" not in question or not re.search(r"спис|снял|удержал|комисси", question)
+            or re.search(r"\b(?:не|верни\w*|возврат\w*|оспор\w*)\b", question)):
         return None
     numbers = re.findall(r"(?<![\d.,-])\b\d+\b(?![.,-]\d)", message)
     if len(numbers) != 1 or any(run["agent"] not in {"ops", "kb"} for run in runs):
@@ -50,7 +64,12 @@ async def service_fee(message: str, runs: list[dict], tools: list) -> str | None
     periods = {t["args"].get("period") for t in calls if t["tool"] == "find_transactions"}
     if len(periods) > 1:
         return None
-    if period := fee_period(message) or (periods.pop() if periods else None):
+    explicit = _PERIOD.findall(question)
+    if len(explicit) > 1:
+        return "Уточните месяц операции."
+    period = (f"{date.today().year}-{_MONTHS.index(explicit[0]) + 1:02d}" if explicit
+              else next(iter(periods), None))
+    if period:
         if not isinstance(period, str) or not re.fullmatch(r"[0-9]{4}-(0[1-9]|1[0-2])", period):
             return "Уточните месяц операции."
         filters["period"] = period

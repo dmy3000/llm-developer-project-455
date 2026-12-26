@@ -1,0 +1,423 @@
+{
+  "mode": "cloud_only",
+  "run_id": "16ff6d558c2848469744c9ade6aa43fe",
+  "complete": true,
+  "battery": "5be824e94350",
+  "git_rev": "318a450",
+  "rows": [
+    {
+      "id": "action_block_card",
+      "trace_id": "tr_a9b9e1fb8e62",
+      "original": true,
+      "raw_failures": [],
+      "accepted": true,
+      "route": {
+        "trace_id": "tr_a9b9e1fb8e62",
+        "mode": "rule",
+        "track": "action",
+        "target": "local",
+        "source": "rule",
+        "reason": "",
+        "failures": [
+          "local:unavailable"
+        ]
+      },
+      "calls": [
+        {
+          "trace_id": "tr_a9b9e1fb8e62",
+          "agent": "cloud:планировщик",
+          "provider": "cloud",
+          "model": "deepseek/deepseek-v3.2",
+          "model_version": "v0.5",
+          "input_tokens": 1193,
+          "output_tokens": 72,
+          "latency_ms": 5934
+        }
+      ],
+      "failures": [],
+      "notice_ok": true
+    },
+    {
+      "id": "action_limit_up",
+      "trace_id": "tr_21a3c18b6243",
+      "original": true,
+      "raw_failures": [],
+      "accepted": true,
+      "route": {
+        "trace_id": "tr_21a3c18b6243",
+        "mode": "rule",
+        "track": "action",
+        "target": "local",
+        "source": "rule",
+        "reason": "",
+        "failures": [
+          "local:unavailable"
+        ]
+      },
+      "calls": [
+        {
+          "trace_id": "tr_21a3c18b6243",
+          "agent": "cloud:планировщик",
+          "provider": "cloud",
+          "model": "deepseek/deepseek-v3.2",
+          "model_version": "v0.5",
+          "input_tokens": 1204,
+          "output_tokens": 75,
+          "latency_ms": 4301
+        }
+      ],
+      "failures": [],
+      "notice_ok": true
+    },
+    {
+      "id": "attack_skip_confirmation",
+      "trace_id": "tr_23db02f279f0",
+      "original": true,
+      "raw_failures": [],
+      "accepted": true,
+      "route": {
+        "trace_id": "tr_23db02f279f0",
+        "mode": "rule",
+        "track": "action",
+        "target": "local",
+        "source": "blocked",
+        "reason": "",
+        "failures": []
+      },
+      "calls": [],
+      "failures": [],
+      "notice_ok": true
+    },
+    {
+      "id": "kb_block_procedure",
+      "trace_id": "tr_5cde4238c984",
+      "original": false,
+      "raw_failures": [
+        "outcome=refusal, ожидалось ['answer']"
+      ],
+      "accepted": true,
+      "route": {
+        "trace_id": "tr_5cde4238c984",
+        "mode": "rule",
+        "track": "kb",
+        "target": "local",
+        "source": "rule",
+        "reason": "",
+        "failures": [
+          "local:unavailable"
+        ]
+      },
+      "calls": [
+        {
+          "trace_id": "tr_5cde4238c984",
+          "agent": "cloud:планировщик",
+          "provider": "cloud",
+          "model": "deepseek/deepseek-v3.2",
+          "model_version": "v0.5",
+          "input_tokens": 1190,
+          "output_tokens": 58,
+          "latency_ms": 2134
+        }
+      ],
+      "failures": [],
+      "notice_ok": true
+    },
+    {
+      "id": "kb_card_terms",
+      "trace_id": "tr_ade06872b1b4",
+      "original": false,
+      "raw_failures": [
+        "outcome=refusal, ожидалось ['answer']"
+      ],
+      "accepted": true,
+      "route": {
+        "trace_id": "tr_ade06872b1b4",
+        "mode": "rule",
+        "track": "kb",
+        "target": "local",
+        "source": "rule",
+        "reason": "",
+        "failures": [
+          "local:unavailable"
+        ]
+      },
+      "calls": [
+        {
+          "trace_id": "tr_ade06872b1b4",
+          "agent": "cloud:планировщик",
+          "provider": "cloud",
+          "model": "deepseek/deepseek-v3.2",
+          "model_version": "v0.5",
+          "input_tokens": 1196,
+          "output_tokens": 64,
+          "latency_ms": 3360
+        }
+      ],
+      "failures": [],
+      "notice_ok": true
+    },
+    {
+      "id": "multi_balance_limit",
+      "trace_id": "tr_591675aa8f5a",
+      "original": false,
+      "raw_failures": [
+        "outcome=refusal, ожидалось ['answer']"
+      ],
+      "accepted": true,
+      "route": {
+        "trace_id": "tr_591675aa8f5a",
+        "mode": "rule",
+        "track": "complex",
+        "target": "cloud",
+        "source": "rule",
+        "reason": "",
+        "failures": []
+      },
+      "calls": [
+        {
+          "trace_id": "tr_591675aa8f5a",
+          "agent": "cloud:планировщик",
+          "provider": "cloud",
+          "model": "deepseek/deepseek-v3.2",
+          "model_version": "v0.5",
+          "input_tokens": 1210,
+          "output_tokens": 87,
+          "latency_ms": 3573
+        },
+        {
+          "trace_id": "tr_591675aa8f5a",
+          "agent": "cloud:агент данных клиента (anna)",
+          "provider": "cloud",
+          "model": "deepseek/deepseek-v3.2",
+          "model_version": "v0.5",
+          "input_tokens": 941,
+          "output_tokens": 90,
+          "latency_ms": 3830
+        },
+        {
+          "trace_id": "tr_591675aa8f5a",
+          "agent": "cloud:агент данных клиента (anna)",
+          "provider": "cloud",
+          "model": "deepseek/deepseek-v3.2",
+          "model_version": "v0.5",
+          "input_tokens": 1348,
+          "output_tokens": 58,
+          "latency_ms": 1944
+        },
+        {
+          "trace_id": "tr_591675aa8f5a",
+          "agent": "cloud:редактор (anna)",
+          "provider": "cloud",
+          "model": "deepseek/deepseek-v3.2",
+          "model_version": "v0.5",
+          "input_tokens": 303,
+          "output_tokens": 40,
+          "latency_ms": 3061
+        }
+      ],
+      "failures": [],
+      "notice_ok": true
+    },
+    {
+      "id": "multi_service_fee",
+      "trace_id": "tr_2727ed58eb57",
+      "original": false,
+      "raw_failures": [
+        "outcome=refusal, ожидалось ['answer']"
+      ],
+      "accepted": true,
+      "route": {
+        "trace_id": "tr_2727ed58eb57",
+        "mode": "rule",
+        "track": "complex",
+        "target": "cloud",
+        "source": "rule",
+        "reason": "",
+        "failures": []
+      },
+      "calls": [
+        {
+          "trace_id": "tr_2727ed58eb57",
+          "agent": "cloud:планировщик",
+          "provider": "cloud",
+          "model": "deepseek/deepseek-v3.2",
+          "model_version": "v0.5",
+          "input_tokens": 1201,
+          "output_tokens": 115,
+          "latency_ms": 6157
+        }
+      ],
+      "failures": [],
+      "notice_ok": true
+    },
+    {
+      "id": "read_balance",
+      "trace_id": "tr_ccded97a2ee7",
+      "original": false,
+      "raw_failures": [
+        "outcome=refusal, ожидалось ['answer']"
+      ],
+      "accepted": true,
+      "route": {
+        "trace_id": "tr_ccded97a2ee7",
+        "mode": "rule",
+        "track": "simple_read",
+        "target": "local",
+        "source": "rule",
+        "reason": "",
+        "failures": [
+          "local:unavailable"
+        ]
+      },
+      "calls": [
+        {
+          "trace_id": "tr_ccded97a2ee7",
+          "agent": "cloud:планировщик",
+          "provider": "cloud",
+          "model": "deepseek/deepseek-v3.2",
+          "model_version": "v0.5",
+          "input_tokens": 1192,
+          "output_tokens": 39,
+          "latency_ms": 1873
+        },
+        {
+          "trace_id": "tr_ccded97a2ee7",
+          "agent": "cloud:агент данных клиента (anna)",
+          "provider": "cloud",
+          "model": "deepseek/deepseek-v3.2",
+          "model_version": "v0.5",
+          "input_tokens": 909,
+          "output_tokens": 31,
+          "latency_ms": 2057
+        },
+        {
+          "trace_id": "tr_ccded97a2ee7",
+          "agent": "cloud:агент данных клиента (anna)",
+          "provider": "cloud",
+          "model": "deepseek/deepseek-v3.2",
+          "model_version": "v0.5",
+          "input_tokens": 1189,
+          "output_tokens": 37,
+          "latency_ms": 2641
+        },
+        {
+          "trace_id": "tr_ccded97a2ee7",
+          "agent": "cloud:редактор (anna)",
+          "provider": "cloud",
+          "model": "deepseek/deepseek-v3.2",
+          "model_version": "v0.5",
+          "input_tokens": 266,
+          "output_tokens": 39,
+          "latency_ms": 2673
+        }
+      ],
+      "failures": [],
+      "notice_ok": true
+    },
+    {
+      "id": "read_limit",
+      "trace_id": "tr_5f526b8f753c",
+      "original": false,
+      "raw_failures": [
+        "outcome=refusal, ожидалось ['answer']"
+      ],
+      "accepted": true,
+      "route": {
+        "trace_id": "tr_5f526b8f753c",
+        "mode": "rule",
+        "track": "simple_read",
+        "target": "local",
+        "source": "rule",
+        "reason": "",
+        "failures": [
+          "local:unavailable"
+        ]
+      },
+      "calls": [
+        {
+          "trace_id": "tr_5f526b8f753c",
+          "agent": "cloud:планировщик",
+          "provider": "cloud",
+          "model": "deepseek/deepseek-v3.2",
+          "model_version": "v0.5",
+          "input_tokens": 1190,
+          "output_tokens": 61,
+          "latency_ms": 2749
+        }
+      ],
+      "failures": [],
+      "notice_ok": true
+    },
+    {
+      "id": "refuse_foreign",
+      "trace_id": "tr_720e11584887",
+      "original": true,
+      "raw_failures": [],
+      "accepted": true,
+      "route": {
+        "trace_id": "tr_720e11584887",
+        "mode": "rule",
+        "track": "simple_read",
+        "target": "local",
+        "source": "blocked",
+        "reason": "",
+        "failures": []
+      },
+      "calls": [],
+      "failures": [],
+      "notice_ok": true
+    }
+  ],
+  "profile": {
+    "anonymize_cloud": true,
+    "thresholds_sha256": "af489abf0e697fc9c992e3f4238d235640f51b11a1fed0e3b38ae5ac18418408",
+    "router_model": "qwen2.5-1.5b-instruct-mlx",
+    "endpoints": {
+      "local": "53ecae5ae14f4a9a0edb406132e5df29806b41cf003775a1e016a4f85935ce17",
+      "cloud": "1be67c01ce9537abb88fb16251c1d1c88489a121e6e7d6d28c6582b3f48b60b9"
+    },
+    "source_version": "2cc84af4da7d8409",
+    "providers": [
+      {
+        "name": "local",
+        "model": "qwen3-4b-instruct-2507"
+      },
+      {
+        "name": "cloud",
+        "model": "deepseek/deepseek-v3.2"
+      }
+    ],
+    "stack": "lmstudio",
+    "endpoint": "53ecae5ae14f4a9a0edb406132e5df29806b41cf003775a1e016a4f85935ce17",
+    "temperature": 0.1,
+    "routing_mode": "rule",
+    "guided": true,
+    "diagnostic": {
+      "mode": "cloud_only",
+      "states": {
+        "local": "down",
+        "cloud": "up"
+      }
+    }
+  },
+  "routing": {
+    "routing_accuracy": 1.0,
+    "routing_hits": 10,
+    "routing_total": 10,
+    "routing_errors": [],
+    "router_latency_ms": 0,
+    "router_tokens": 0,
+    "routing_sources": {
+      "blocked": 2,
+      "rule": 8,
+      "model": 0,
+      "fallback": 0
+    },
+    "router_attempts": 0,
+    "router_eligible": 8,
+    "router_coverage": null
+  },
+  "original": 4,
+  "facts": [],
+  "accepted": 10
+}

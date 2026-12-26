@@ -43,9 +43,23 @@ def vocabulary(names=None):
     return sorted({TRAINING_NAME, *(" ".join(n.split()) for n in names)})
 
 
+def _forms(word):
+    """Регулярные склонения имён учебного словаря, без поиска по подстроке."""
+    lower = word.casefold()
+    if lower.endswith("а"):
+        genitive = "и" if lower.endswith(tuple(c + "а" for c in "гкхжчшщ")) else "ы"
+        return {word, *(word[:-1] + x for x in (genitive, "е", "у", "ой", "ою"))}
+    if re.fullmatch(r"[а-яё]+[бвгджзклмнпрстфхцчшщ]", lower):
+        return {word, *(word + x for x in ("а", "у", "ом", "е"))}
+    return {word}
+
+
 def _redactor(names):
-    words = sorted({part for name in names for part in [name, *name.split()]}, key=len, reverse=True)
-    pattern = "|".join(r"\s+".join(map(re.escape, n.split())) for n in words)
+    def variants(word):
+        return "(?:" + "|".join(map(re.escape, sorted(_forms(word), key=len, reverse=True))) + ")"
+
+    words = {part for name in names for part in [name, *name.split()]}
+    pattern = "|".join(r"\s+".join(map(variants, n.split())) for n in sorted(words, key=len, reverse=True))
     person = re.compile(r"(?<!\w)(?:" + pattern + r")(?!\w)", re.I)
 
     def redact(text):
@@ -89,9 +103,11 @@ def _json_text(text, redact):
         raise MaskingError("Не удалось безопасно обработать JSON") from None
 
 
-def check_request(body: bytes):
+def check_request(body: bytes, *, required=False):
     """После сериализации SDK проверяем и служебные поля, и фактическую историю."""
     expected = _outbound.get()
+    if required and (expected is None or os.getenv("ANONYMIZE_CLOUD", "1") == "0"):
+        raise MaskingError("Не подтверждена защита облачного запроса")
     if expected is None:
         return
     messages, redact = expected

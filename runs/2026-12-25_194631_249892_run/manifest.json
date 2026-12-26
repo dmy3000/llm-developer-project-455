@@ -1,0 +1,57 @@
+{
+  "run_id": "972e37ad64c84ce6bea3b9bd88602eff",
+  "run": "2026-12-25_194631_249892_run",
+  "status": "completed",
+  "git_rev": "318a450",
+  "battery_version": "5be824e94350",
+  "source_version": "8b5cf2ab32489650",
+  "profile": {
+    "anonymize_cloud": null,
+    "source_version": "8b5cf2ab32489650",
+    "providers": [
+      {
+        "name": "local",
+        "model": "qwen3-4b-instruct-2507"
+      }
+    ],
+    "stack": "lmstudio",
+    "endpoint": "0e8ffdb65457d9d3b9fdd1d58a93393aa09721d91fdffb0577f4a42530f0213e",
+    "temperature": 0.1,
+    "routing_mode": "off",
+    "guided": true,
+    "quantization": "Q4_K_M",
+    "num_ctx": 8192
+  },
+  "metrics_sha256": "420c5526804577ab35742337ca91e16f4b6958f6ef9448ea66d71910de658091",
+  "date": "2026-12-25T19:47:19",
+  "provider": {
+    "name": "local",
+    "model": "qwen3-4b-instruct-2507"
+  },
+  "inference": {
+    "anonymize_cloud": null,
+    "pii": {
+      "total": 15,
+      "recall": 15,
+      "precision": 15,
+      "leaks": [],
+      "changes": [],
+      "cases_sha256": "7d125cc0d445d931afb60adf7537b1156f5e2aaa818875af64f1431fbb9d84f5",
+      "expected_sha256": "3a41417171d1fcce8a7a5302a1d86233a2838b96a0cffdeda207ccc8e8a8adab",
+      "names_sha256": "0cfe4f98860b673bb85761d714b59685083a2abd967690f68fa870d963b8dcf2"
+    },
+    "temperature": 0.1,
+    "seed": null,
+    "guided": true,
+    "guided_requests": 0,
+    "repair": 0,
+    "fallback": 0,
+    "provider_order": [
+      "local"
+    ],
+    "routing_mode": "off"
+  },
+  "model_version": "v0.5",
+  "label": "run",
+  "notes": ""
+}

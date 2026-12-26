@@ -14,10 +14,10 @@ from collections.abc import Awaitable, Callable
 
 from app import audit, card_terms, cards, escalation, guardrail_client, idempotency, permissions, planner, transfers
 from app.editor import build_editor, editor_task
-from app.fees import cash_amount, cash_read, cash_reply, fee_period, service_fee
+from app.fees import ambiguous_fee, cash_amount, cash_read, cash_reply, fee_period, service_fee
 from app.llm import run_agent
 from app.sessions import Session, pep_of
-from app.workers import build_workers, action_tools, cards_only, card_list, prepare_explicit_limit
+from app.workers import build_workers, action_tools, cards_only, card_list, explicit_action
 from app.cards import block_mask
 from kb import terms
 from inference import anonymizer, degrade, providers
@@ -104,6 +104,9 @@ async def run_turn(session: Session, message: str, emit: Emit, *, pending_id: st
         await emit({"type": "reply", "text": "Уточните, пожалуйста, что именно вы хотите отменить?",
                     "sources": []})
         return
+    if answer in ("topic", "request") and ambiguous_fee(message):
+        await emit({"type": "reply", "text": "За какой один месяц проверить списание?", "sources": []})
+        return
     request = card_terms.reference_request(message) if answer in ("topic", "request") else None
     async def notify(event):
         mode = providers.turn_mode(session.trace_id)
@@ -133,7 +136,9 @@ async def run_turn(session: Session, message: str, emit: Emit, *, pending_id: st
 async def _ticket_reply(session, result, emit):
     text = result.text()
     if result.ticket_id and session.delivery and session.delivery["automatic"]:
-        text = f"{degrade.NONE_NOTICE} Номер тикета — {result.ticket_id}."
+        notice = ("Сейчас модель недоступна. Обращение передано оператору."
+                  if len(providers.PROVIDERS) == 1 else degrade.NONE_NOTICE)
+        text = f"{notice} Номер тикета — {result.ticket_id}."
         if result.audit_failed:
             text += " Не удалось записать событие аудита."
     await emit({"type": "reply", "text": text, "sources": []})
@@ -144,7 +149,7 @@ async def _degrade_turn(session, message, pending_id, emit):
         await emit({"type": "reply", "text": REFUSAL_GUARDRAIL_DOWN_ACTION, "sources": []})
         return
     if cards.declines_handoff(message) and cards.classify_answer(message) != "operator":
-        await emit({"type": "reply", "text": "Сейчас обе модели недоступны. Оператору ничего не передано.",
+        await emit({"type": "reply", "text": "Сейчас нет доступных моделей. Оператору ничего не передано.",
                     "sources": []})
         return
     if not session.delivery:
@@ -172,6 +177,19 @@ async def _model_turn(session, message, emit, answer, request):
     elif plan.steps:
         workers = build_workers(session, agent_ids=tuple(dict.fromkeys(s.agent for s in plan.steps)),
                                 message=message)
+        if (answer == "action" and len(plan.steps) == 1 and plan.steps[0].agent == "actions"
+                and session.guard_state["ok"] and session.candidate is None
+                and session.action_result is None and session.ticket is None
+                and (command := explicit_action(message))):
+            name, args = command
+            # Те же инструменты с проверкой прав, JWT и PDP. Повтор после отказа запрещён.
+            tool = next((t for t in workers["actions"].tools if t.name == name), None)
+            if tool is not None:
+                await tool.on_invoke_tool(None, json.dumps(args))
+                text = ("" if session.candidate else
+                        "Не удалось подготовить операцию. Проверьте данные карты и доступность операции.")
+                await _finish_reply(session, emit, text, [], {})
+                return
         for step in plan.steps:
             task = f"Вопрос клиента: {message}\nЗадача: {step.task}"
             try:
@@ -190,10 +208,6 @@ async def _model_turn(session, message, emit, answer, request):
                     run = reference or await run_agent(workers[step.agent], task, trace_id=session.trace_id)
                 if step.agent == "data" and len(plan.steps) == 1 and cards_only(message):
                     reference = run = await card_list(run, workers[step.agent].tools)
-                if (step.agent == "actions" and answer == "action" and len(plan.steps) == 1
-                        and session.guard_state["ok"] and session.candidate is None
-                        and session.action_result is None and session.ticket is None):
-                    run = await prepare_explicit_limit(message, run, workers[step.agent].tools)
             except Exception as exc:
                 # После обращения итог операции уже известен, даже если генерация оборвалась.
                 if session.ticket is None:
@@ -233,6 +247,9 @@ async def _model_turn(session, message, emit, answer, request):
             evidence["cash_txn"] = matched
     elif "ops" in workers and not reference:
         reply_text = await service_fee(message, runs, workers["ops"].tools)
+        if reply_text is not None:
+            # Ответ составлен по выписке и тарифу, без материалов поиска.
+            sources = []
     if reply_text is None:
         editor_run = await run_agent(build_editor(session), editor_task(message, runs), trace_id=session.trace_id)
         reply_text = editor_run["report"]

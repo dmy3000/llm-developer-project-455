@@ -1,0 +1,5 @@
+[
+  {"id":"autopay","agent":"kb","track":"kb","tool":"search_kb","message":"Опиши судьбу автоплатежей и подписок после блокировки банковской карты. Укажи источник."},
+  {"id":"monthly","agent":"data","track":"simple_read","tool":"get_card_limits","message":"Назови мой месячный лимит переводов для карты •4417 в рублях.","amount":63700},
+  {"id":"statement","agent":"ops","track":"complex","tool":["find_transactions","list_commission_rules"],"message":"Объясни по выписке за сентябрь списание 590 ₽ за обслуживание карты. При каких покупках обслуживание будет бесплатным?"}
+]

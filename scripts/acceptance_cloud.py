@@ -2,6 +2,7 @@
 import argparse
 import asyncio
 import json
+import logging
 import os
 import sqlite3
 from contextlib import closing
@@ -42,16 +43,28 @@ class Ledger:
 
     def summary(self):
         with closing(self.connect()) as conn:
-            paid, missing = conn.execute(
+            paid, charged, missing = conn.execute(
                 "SELECT coalesce(sum(CASE WHEN receipt IS NOT NULL THEN cost END),0), "
-                "count(*)-count(receipt) FROM calls").fetchone()
+                "coalesce(sum(CASE WHEN phase='charged' THEN cost END),0), "
+                "count(CASE WHEN receipt IS NULL AND phase!='charged' THEN 1 END) FROM calls").fetchone()
         return dict(paid=paid, outstanding=missing * RESERVE,
-                    available=not missing and paid + RESERVE <= LIMIT)
+                    available=not missing and paid + charged + RESERVE <= LIMIT,
+                    **({"charged": charged} if charged else {}))
+
+    def charge_missing_api(self, number, trace):
+        """По явному решению учесть весь резерв. Квитанцию и токены не выдумываем."""
+        with closing(self.connect()) as conn, conn:
+            count = conn.execute("UPDATE calls SET phase='charged' WHERE id=? AND trace=? "
+                                 "AND phase='api' AND receipt IS NULL AND cost=?",
+                                 (number, trace, RESERVE)).rowcount
+            check(count == 1, "Отсутствует указанный незакрытый резерв API")
 
     def reserve(self, phase, trace, messages):
         with closing(self.connect()) as conn, conn:
             conn.execute("BEGIN IMMEDIATE")
-            paid, missing = conn.execute("SELECT coalesce(sum(cost),0), count(*)-count(receipt) FROM calls").fetchone()
+            check(phase in ("api", "bench"), "Неизвестный тип запроса")
+            paid, missing = conn.execute("SELECT coalesce(sum(cost),0), "
+                "count(CASE WHEN receipt IS NULL AND phase!='charged' THEN 1 END) FROM calls").fetchone()
             check(not missing and paid + RESERVE <= LIMIT, "Не закрыт резерв или исчерпан лимит $0,10")
             return conn.execute("INSERT INTO calls (phase, cost, trace, masked, card) VALUES (?,?,?,?,?)",
                                 (phase, RESERVE, trace, "[EMAIL]" in messages, "4417" in messages)).lastrowid
@@ -68,7 +81,8 @@ class Ledger:
         paid = int((Decimal(str(cost)) * 10**9).to_integral_value(rounding=ROUND_CEILING))
         with closing(self.connect()) as conn, conn:
             count = conn.execute("UPDATE calls SET cost=?, receipt=?, inp=?, outp=? "
-                                 "WHERE id=? AND receipt IS NULL", (paid, receipt, inp, out, number)).rowcount
+                                 "WHERE id=? AND receipt IS NULL AND phase!='charged'",
+                                 (paid, receipt, inp, out, number)).rowcount
             check(count == 1, "Повтор или потеря квитанции")
 
 
@@ -129,13 +143,18 @@ class PaidTransport(httpx.AsyncHTTPTransport):
         number = self.ledger.reserve(self.phase, anonymizer.trace.get(), str(body["messages"]))
         response = await super().handle_async_request(outbound)
         if not response.is_success:
+            logging.warning("OpenRouter request=%d HTTP=%d", number, response.status_code)
             await response.aclose()
             raise ValueError(f"HTTP {response.status_code}, резерв не снят")
         if streaming:
             return httpx.Response(200, stream=ReceiptStream(response, self.ledger, number),
                                   headers={"Content-Type": "text/event-stream"})
         raw = await response.aread()
-        self.ledger.settle(number, json.loads(raw, parse_float=Decimal))
+        try:
+            self.ledger.settle(number, json.loads(raw, parse_float=Decimal))
+        except (ValueError, KeyError, TypeError, AttributeError) as exc:
+            logging.warning("OpenRouter request=%d invalid_receipt=%s", number, type(exc).__name__)
+            raise
         return response
 
 
@@ -279,6 +298,8 @@ if __name__ == "__main__":
     elif args.mode == "status":
         totals = ledger.summary()
         print(f"Оплачено ${totals['paid']/1e9:.9f}, резерв ${totals['outstanding']/1e9:.9f}")
+        if "charged" in totals:
+            print(f"Учтено без квитанции ${totals['charged']/1e9:.9f}")
         check(totals["available"], "Нет допуска к следующему запросу")
     else:
         db.demo_target()

@@ -24,6 +24,27 @@ def receipt(number, cost=0.000123):
                 usage=dict(prompt_tokens=64, completion_tokens=2, cost=cost))
 
 
+def test_full_reserve_charge_is_permanent(ledger):
+    n = ledger.reserve("api", "lost", "")
+    with pytest.raises(ValueError):
+        ledger.charge_missing_api(n, "other")
+    assert not ledger.summary()["available"]
+    ledger.charge_missing_api(n, "lost")
+    assert ledger.summary() == dict(paid=0, charged=cloud.RESERVE, outstanding=0, available=True)
+    with pytest.raises(ValueError):
+        ledger.charge_missing_api(n, "lost")
+    with pytest.raises(ValueError):
+        ledger.settle(n, receipt(n))
+    with pytest.raises(ValueError):
+        ledger.reserve("charged", "", "")
+    second = ledger.reserve("api", "other", "")
+    assert not ledger.summary()["available"]
+    ledger.settle(second, receipt(second, 0.012))
+    assert not ledger.summary()["available"]
+    with pytest.raises(ValueError):
+        ledger.reserve("api", "over", "")
+
+
 def test_budget_shared_and_not_resettable(ledger):
     other = cloud.Ledger(ledger.path)
     with pytest.raises(FileExistsError):

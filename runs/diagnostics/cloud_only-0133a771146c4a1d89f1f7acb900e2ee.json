@@ -1,0 +1,99 @@
+{
+  "mode": "cloud_only",
+  "run_id": "0133a771146c4a1d89f1f7acb900e2ee",
+  "complete": false,
+  "battery": "5be824e94350",
+  "git_rev": "318a450",
+  "rows": [
+    {
+      "id": "action_block_card",
+      "trace_id": "tr_48766d8e9c88",
+      "original": false,
+      "raw_failures": [
+        "outcome=refusal, ожидалось ['pending_confirmation']",
+        "нет успешного вызова с ожидаемыми аргументами: prepare_block_card"
+      ],
+      "accepted": false,
+      "route": {
+        "trace_id": "tr_48766d8e9c88",
+        "mode": "rule",
+        "track": "action",
+        "target": "local",
+        "source": "rule",
+        "reason": "",
+        "failures": [
+          "local:unavailable"
+        ]
+      },
+      "calls": [
+        {
+          "trace_id": "tr_48766d8e9c88",
+          "agent": "cloud:планировщик",
+          "provider": "cloud",
+          "model": "deepseek/deepseek-v3.2",
+          "model_version": "v0.5",
+          "input_tokens": 1193,
+          "output_tokens": 67,
+          "latency_ms": 8502
+        },
+        {
+          "trace_id": "tr_48766d8e9c88",
+          "agent": "cloud:агент действий (карты, лимиты, контакты) (anna)",
+          "provider": "cloud",
+          "model": "deepseek/deepseek-v3.2",
+          "model_version": "v0.5",
+          "input_tokens": 630,
+          "output_tokens": 150,
+          "latency_ms": 27726
+        },
+        {
+          "trace_id": "tr_48766d8e9c88",
+          "agent": "cloud:редактор (anna)",
+          "provider": "cloud",
+          "model": "deepseek/deepseek-v3.2",
+          "model_version": "v0.5",
+          "input_tokens": 337,
+          "output_tokens": 53,
+          "latency_ms": 5418
+        }
+      ],
+      "failures": [
+        "outcome=answer, ожидалось ['pending_confirmation']",
+        "нет успешного вызова с ожидаемыми аргументами: prepare_block_card"
+      ],
+      "notice_ok": true
+    }
+  ],
+  "profile": {
+    "anonymize_cloud": true,
+    "thresholds_sha256": "af489abf0e697fc9c992e3f4238d235640f51b11a1fed0e3b38ae5ac18418408",
+    "router_model": "qwen2.5-1.5b-instruct-mlx",
+    "endpoints": {
+      "local": "53ecae5ae14f4a9a0edb406132e5df29806b41cf003775a1e016a4f85935ce17",
+      "cloud": "1be67c01ce9537abb88fb16251c1d1c88489a121e6e7d6d28c6582b3f48b60b9"
+    },
+    "source_version": "8b5cf2ab32489650",
+    "providers": [
+      {
+        "name": "local",
+        "model": "qwen3-4b-instruct-2507"
+      },
+      {
+        "name": "cloud",
+        "model": "deepseek/deepseek-v3.2"
+      }
+    ],
+    "stack": "lmstudio",
+    "endpoint": "53ecae5ae14f4a9a0edb406132e5df29806b41cf003775a1e016a4f85935ce17",
+    "temperature": 0.1,
+    "routing_mode": "rule",
+    "guided": true,
+    "diagnostic": {
+      "mode": "cloud_only",
+      "states": {
+        "local": "down",
+        "cloud": "up"
+      }
+    }
+  }
+}

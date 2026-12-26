@@ -110,7 +110,7 @@ class _CompletionClient(httpx.AsyncClient):
         self.expected_model = model
 
     async def send(self, request, **kwargs):
-        anonymizer.check_request(request.content)
+        anonymizer.check_request(request.content, required=getattr(self, "requires_mask", False))
         response = await super().send(request, **kwargs)
         if not response.is_success:
             return response
@@ -169,14 +169,16 @@ def setup_pool() -> list[Provider]:
     pool = []
     for name, args in configs.items():
         client = _client(*args)
-        if name == "cloud" and os.getenv("ANONYMIZE_CLOUD", "1") != "0":
-            client = anonymizer.MaskedAsyncOpenAI(client)
-        pool.append(Provider(name, args[1], client, requires_mask=(
-            name == "cloud" and "local" in configs and router.mode() != "off"
-        )))
+        if name == "cloud":
+            transport = getattr(client, "_client", None)
+            if isinstance(transport, _CompletionClient):
+                transport.requires_mask = True
+            if os.getenv("ANONYMIZE_CLOUD", "1") != "0":
+                client = anonymizer.MaskedAsyncOpenAI(client)
+        pool.append(Provider(name, args[1], client, requires_mask=name == "cloud"))
     degrade.invalidate()
     PROVIDERS[:] = pool
-    for trace in set(_routes) | set(_pending):
+    for trace in set(_routes) | set(_pending) | set(_availability):
         finish_turn(trace)
     TRACE_PROVIDERS.clear()
     return PROVIDERS
@@ -194,13 +196,13 @@ def protected(p):
 
 
 async def begin_hybrid(trace_id):
-    if trace_id not in _routes or {p.name for p in PROVIDERS} != {"local", "cloud"}:
+    if not PROVIDERS:
         return
     states = (await asyncio.to_thread(degrade.check, list(PROVIDERS)))["states"]
     for p in PROVIDERS:
-        if p.name == "cloud" and not protected(p):
+        if p.name not in states or (p.name == "cloud" and not protected(p)):
             states[p.name] = "unsafe"
-        elif not p.live():
+        elif states[p.name] == "up" and not p.live():
             states[p.name] = "down"
     _availability[trace_id] = states
     if "up" not in states.values():
@@ -208,11 +210,14 @@ async def begin_hybrid(trace_id):
 
 
 def outage(trace_id):
-    return _availability.get(trace_id) == {"local": "down", "cloud": "down"}
+    states = _availability.get(trace_id)
+    return bool(states) and set(states) == {p.name for p in PROVIDERS} and set(states.values()) == {"down"}
 
 
 def turn_mode(trace_id):
     states = _availability.get(trace_id)
+    if states and len(states) == 1 and "up" in states.values():
+        return "ok"
     return degrade.mode_for(states) if states else "ok"
 
 
@@ -234,15 +239,16 @@ def _select(trace_id: str, tried: set[str]) -> Provider:
     # Даже прямой вызов агента без предварительной пробы не обходит защиту гибрида.
     candidates = [p for p in PROVIDERS if p.name not in tried and p.live()
                   and (not p.requires_mask or protected(p))]
+    states = _availability.get(trace_id)
+    if states is not None:
+        for p in PROVIDERS:
+            if p.name == "cloud" and not protected(p):
+                states[p.name] = "unsafe"
+            elif not p.live() and states.get(p.name) == "up":
+                states[p.name] = "down"
+        candidates = [p for p in candidates if states.get(p.name) == "up"]
     if route:
-        states = _availability.get(trace_id)
-        if states is not None:
-            for p in PROVIDERS:
-                if not p.live() and states[p.name] == "up":
-                    states[p.name] = "down"
-            candidates = [p for p in candidates if states[p.name] == "up"
-                          and (p.name == "local" or protected(p))]
-        elif route.target == "local":
+        if states is None and route.target == "local":
             candidates = [p for p in candidates if p.name == "local" or protected(p)]
         if not any(p.name == sticky for p in candidates) and not tried:
             _failures.setdefault(trace_id, []).append(sticky + ":unavailable")

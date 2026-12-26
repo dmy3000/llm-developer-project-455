@@ -143,16 +143,17 @@ async def chat(request: Request) -> StreamingResponse:
                         await orchestrator.run_turn(session, message, emit)
                     else:
                         await orchestrator.run_turn(session, message, emit, pending_id=pending_id)
-                    if evaluating:
-                        from inference.providers import route_evidence
-                        decision = route_evidence(trace_id)
-                        if decision:
-                            await emit({"type": "routing", "decision": decision})
                 except PoolUnavailable:
                     await emit({"type": "error", "detail": "Все модели временно недоступны."})
                 except Exception as exc:
                     log.warning("trace=%s failure=%s", trace_id, type(exc).__name__)
                     await emit({"type": "error", "detail": "Не удалось завершить запрос. Проверьте состояние операции."})
+                # Сохраняем реальный маршрут также при ошибке генерации. Сам error остаётся в SSE.
+                if evaluating:
+                    from inference.providers import route_evidence
+                    decision = route_evidence(trace_id)
+                    if decision:
+                        await emit({"type": "routing", "decision": decision})
         finally:
             await queue.put(None)
 
